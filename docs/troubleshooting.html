@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Troubleshooting · SecretStore Docs</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="mobile-topbar"><strong>Troubleshooting</strong><button class="menu-button" data-menu-button>Menu</button></div>
+  <div class="site-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">🧰</div><div><h1>SecretStore</h1><p>Troubleshooting</p></div></div>
+      <div class="sidebar-section"><h2>Docs</h2><nav>
+        <a href="index.html">Overview</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="cli.html">CLI reference</a>
+        <a href="agent-skill.html">Agent skill</a>
+        <a href="secure-files.html">Secure file vault</a>
+        <a href="security-model.html">Security model</a>
+        <a class="active" href="troubleshooting.html">Troubleshooting</a>
+      </nav></div>
+      <div class="sidebar-section"><h2>Common issues</h2><nav>
+        <a href="#keychain">Keychain errors</a>
+        <a href="#cli">CLI install</a>
+        <a href="#approvals">Approval prompts</a>
+        <a href="#signing">Signing and notarization</a>
+      </nav></div>
+    </aside>
+    <main class="content"><div class="page">
+      <section class="hero">
+        <h1>Troubleshooting</h1>
+        <p>Use this page when local signing, Keychain, CLI discovery, approval prompts, or receipt flows do not behave the way you expect.</p>
+      </section>
+
+      <section class="section" id="keychain">
+        <h2>Keychain or Touch ID errors</h2>
+        <div class="panel">
+          <h3>Error: <code>-34018</code> required entitlement missing</h3>
+          <ul>
+            <li>Confirm you are running the current Xcode build, not a stale packaged app.</li>
+            <li>Clean the build folder and relaunch from Xcode.</li>
+            <li>Verify the app has the expected keychain access group entitlement.</li>
+          </ul>
+          <div class="code-block"><button class="copy-button" data-copy="#codesign-snippet">Copy</button><pre><code id="codesign-snippet">codesign -d --entitlements :- /path/to/SecretStore.app</code></pre></div>
+          <p>Touch ID state is now bound to the current verifier record, so passphrase changes revoke stale biometric tokens automatically.</p>
+        </div>
+        <div class="panel">
+          <h3>App opens to “Create passphrase” even though the vault already exists</h3>
+          <ul>
+            <li>Quit every running <code>SecretStore</code> / <code>AgentSecretsApp</code> process before judging a replacement build; a stale in-memory process can survive after the bundle is replaced.</li>
+            <li>If you are testing against existing local data, do <strong>not</strong> rely on the ad-hoc <code>Scripts/package_app.sh</code> output. That build is fine for packaging smoke checks and clean-user testing, but it does not carry the team-bound Keychain access group needed to reopen an existing vault.</li>
+            <li>For local developer installs that must preserve existing data, install the Xcode <code>Debug</code> app build that uses <code>Resources/Entitlements/AgentSecretsApp.Debug.entitlements</code> and the matching CLI debug entitlements.</li>
+            <li>Verify the app is using the standard runtime path <code>~/Library/Application Support/AgentSecrets/</code>, not a containerized <code>~/Library/Containers/…</code> path.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="cli">
+        <h2>CLI install issues</h2>
+        <div class="panel">
+          <ul>
+            <li>The app installs a managed binary into App Support and then creates or refreshes the user shim in <code>~/.local/bin</code>.</li>
+            <li>Archive/export builds should embed a signed <code>agent-secrets</code> binary at <code>Contents/Resources/bin/agent-secrets</code>. If the app reports missing CLI authentication metadata, rebuild from the <code>AgentSecretsApp</code> scheme so the bundled CLI is signed and copied into the app.</li>
+            <li>If the shim path is occupied by a different binary, SecretStore will not silently overwrite it unless it matches the bundled content.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="approvals">
+        <h2>Approval prompt surprises</h2>
+        <div class="grid two">
+          <div class="card">
+            <h3>No prompt appears</h3>
+            <p>Check whether a matching exact rule already exists. Persistent and temporary rules bypass repeated prompts until revoked or expired.</p>
+          </div>
+          <div class="card">
+            <h3>Prompt rate limited</h3>
+            <p>The app deliberately caps prompt frequency per agent and in aggregate so runaway retries cannot spam the UI.</p>
+          </div>
+          <div class="card">
+            <h3>Request blocked after approval</h3>
+            <p>An in-flight lock, pause, revoke, or version change can still block the response before it is returned.</p>
+          </div>
+          <div class="card">
+            <h3>Secure file operation denied</h3>
+            <p>Make sure the material type supports the requested operation and that the file is still active at the current version.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="signing">
+        <h2>Signing and notarization</h2>
+        <div class="panel">
+          <p>Local development and full release readiness are different states.</p>
+          <ul>
+            <li><strong>Apple Development signing</strong> is enough for local Xcode runs.</li>
+            <li><strong>Developer ID Application signing + notarization</strong> is required for distributable macOS builds outside Xcode.</li>
+          </ul>
+          <div class="code-block"><button class="copy-button" data-copy="#notary-snippet">Copy</button><pre><code id="notary-snippet">Scripts/notarize_app.sh</code></pre></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Repository-local verification</h2>
+        <div class="code-block"><button class="copy-button" data-copy="#verify-snippet">Copy</button><pre><code id="verify-snippet">swift build
+swift run AgentSecretsCoreChecks
+Scripts/audit_prd_readiness.sh</code></pre></div>
+      </section>
+
+      <p class="footer">If a failure includes a receipt ID, use it as the starting point for diagnosis before changing the secret, target, or signing state.</p>
+    </div></main>
+  </div>
+</body>
+</html>

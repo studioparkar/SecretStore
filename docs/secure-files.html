@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secure file vault · SecretStore Docs</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="mobile-topbar"><strong>Secure file vault</strong><button class="menu-button" data-menu-button>Menu</button></div>
+  <div class="site-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">📁</div><div><h1>SecretStore</h1><p>Secure file vault</p></div></div>
+      <div class="sidebar-section"><h2>Docs</h2><nav>
+        <a href="index.html">Overview</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="cli.html">CLI reference</a>
+        <a href="agent-skill.html">Agent skill</a>
+        <a class="active" href="secure-files.html">Secure file vault</a>
+        <a href="security-model.html">Security model</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </nav></div>
+      <div class="sidebar-section"><h2>Topics</h2><nav>
+        <a href="#import">Import flow</a>
+        <a href="#storage">Storage model</a>
+        <a href="#materials">Supported material</a>
+        <a href="#operations">Supported operations</a>
+        <a href="#catalog">Operation catalog</a>
+      </nav></div>
+    </aside>
+    <main class="content"><div class="page">
+      <section class="hero">
+        <h1>Secure file vault</h1>
+        <p>The secure file vault handles sensitive file material such as App Store Connect <code>.p8</code> keys. Agents can reference these files by name or ID, but can never read the file bytes directly.</p>
+      </section>
+
+      <section class="section" id="import">
+        <h2>Import flow</h2>
+        <div class="panel">
+          <ol>
+            <li>The user selects a local source file in the app.</li>
+            <li>SecretStore validates the file against the chosen material type.</li>
+            <li>The file is encrypted into the app support secure-files directory.</li>
+            <li>A per-file symmetric key is stored in Keychain.</li>
+            <li>SQLite stores only safe metadata, hashes, version, status, timestamps, and local rotation-reminder fields.</li>
+            <li>A receipt is written for the import.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="storage">
+        <h2>Storage model</h2>
+        <div class="grid two">
+          <div class="card">
+            <h3>Encrypted blob</h3>
+            <p><code>~/Library/Application Support/AgentSecrets/SecureFiles/&lt;id&gt;.sealed</code></p>
+            <p>Encrypted with per-file AES-GCM keys.</p>
+          </div>
+          <div class="card">
+            <h3>Key custody</h3>
+            <p>Each file key lives in Keychain only. The database never stores decrypted bytes or encryption keys.</p>
+          </div>
+        </div>
+        <div class="callout success">
+          <strong>What SQLite stores</strong>
+          Display name, material type, encrypted blob path, byte count, SHA-256, fingerprint, safe metadata, status, version, and timestamps.
+        </div>
+        <div class="callout danger">
+          <strong>What SQLite does not store</strong>
+          Raw <code>.p8</code> text, PEM private keys, Google service-account private keys, JWTs, or OAuth bearer tokens.
+        </div>
+      </section>
+
+      <section class="section" id="materials">
+        <h2>Supported material types</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Type</th><th>Validation</th><th>Safe metadata</th></tr></thead>
+          <tbody>
+            <tr><td>App Store Connect <code>.p8</code></td><td>PEM EC private key, key ID, issuer ID</td><td>key ID, issuer ID, public fingerprint</td></tr>
+            <tr><td>APNs <code>.p8</code></td><td>PEM EC private key, key ID, team ID, topic</td><td>key ID, team ID, topic, public fingerprint</td></tr>
+            <tr><td>Google service-account JSON</td><td>JSON parse, token URI, PEM private key</td><td>client email, private key ID, project ID, token URI</td></tr>
+            <tr><td>Generic PEM private key</td><td>PEM private key parse</td><td>public fingerprint only</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="section" id="operations">
+        <h2>Supported operations</h2>
+        <div class="grid two">
+          <div class="card">
+            <h3><code>public_fingerprint</code></h3>
+            <p>Returns safe metadata and fingerprint information. No decrypted secret material leaves the app.</p>
+          </div>
+          <div class="card">
+            <h3><code>app_store_connect_call</code></h3>
+            <p>Builds a short-lived ES256 JWT internally, attaches it to the HTTP request, and returns only the redacted App Store Connect response.</p>
+          </div>
+        </div>
+        <div class="callout warning">
+          <strong>Exact rules still apply</strong>
+          Saved rules bind the agent, target file, operation type, descriptor hash, input hash, and file version. Replacing the file resets the rotation reminder and revokes operation rules automatically.
+        </div>
+        <div class="callout danger">
+          <strong>Imported does not mean operable</strong>
+          APNs <code>.p8</code>, Google service-account JSON, and generic PEM files can be imported and fingerprinted, but APNs and Google brokered calls remain <code>UNSUPPORTED_OPERATION</code> until implemented.
+        </div>
+      </section>
+
+      <section class="section" id="catalog">
+        <h2>Operation catalog</h2>
+        <div class="panel">
+          <p>Secure-file operations are prepared through a server-side catalog. The catalog owns request-shape validation, exact-rule descriptor facts, approval labels, execution dispatch, and redaction-sensitive derived values.</p>
+          <ul>
+            <li><code>public_fingerprint</code> accepts no method, path, headers, or body.</li>
+            <li><code>app_store_connect_call</code> requires an App Store Connect <code>.p8</code> file, an HTTP method, and a path on <code>api.appstoreconnect.apple.com</code>.</li>
+            <li>The CLI performs preflight validation, but the app validates again before decrypting secure-file material.</li>
+          </ul>
+        </div>
+      </section>
+
+      <p class="footer">The secure file vault is intentionally not a readable folder. It is operation custody, not file sharing.</p>
+    </div></main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security model · SecretStore Docs</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="mobile-topbar"><strong>Security model</strong><button class="menu-button" data-menu-button>Menu</button></div>
+  <div class="site-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">🛡️</div><div><h1>SecretStore</h1><p>Security model</p></div></div>
+      <div class="sidebar-section"><h2>Docs</h2><nav>
+        <a href="index.html">Overview</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="cli.html">CLI reference</a>
+        <a href="agent-skill.html">Agent skill</a>
+        <a href="secure-files.html">Secure file vault</a>
+        <a class="active" href="security-model.html">Security model</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </nav></div>
+      <div class="sidebar-section"><h2>Topics</h2><nav>
+        <a href="#identity">Identity</a>
+        <a href="#brokered-attempts">Brokered attempts</a>
+        <a href="#approvals">Approvals</a>
+        <a href="#rules">Exact rules</a>
+        <a href="#redaction">Redaction</a>
+        <a href="#receipts">Receipts</a>
+      </nav></div>
+    </aside>
+    <main class="content"><div class="page">
+      <section class="hero">
+        <h1>Security model</h1>
+        <p>SecretStore is designed to let local agents use credentials without ever receiving them. The app is the only process allowed to read secret values or decrypted secure-file bytes.</p>
+      </section>
+
+      <section class="section" id="identity">
+        <h2>Identity and custody</h2>
+        <div class="panel">
+          <ul>
+            <li>The CLI is the only supported agent entry point.</li>
+            <li>The app authenticates the IPC peer and resolves the invoking process server-side.</li>
+            <li>Client-supplied identity is ignored except as diagnostics.</li>
+            <li>Classic token secrets live in Keychain only.</li>
+            <li>Secure-file material is encrypted on disk and keyed from Keychain.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="brokered-attempts">
+        <h2>Brokered attempts</h2>
+        <div class="panel">
+          <p>A brokered attempt is one agent-initiated secret-backed action. SecretStore runs profile HTTPS calls and secure-file operations through the same fail-closed decision path.</p>
+          <ol>
+            <li>Authenticate the CLI peer and derive the invoking agent identity server-side.</li>
+            <li>Check protocol version, vault lock, pause state, and agent pause state.</li>
+            <li>Resolve the target profile or secure file and validate the operation shape.</li>
+            <li>Match an exact rule or request user approval.</li>
+            <li>Execute inside the app, then recheck lock, pause, rule, status, and version state before returning output.</li>
+            <li>Redact sensitive values and write the receipt before any response body reaches the agent.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="approvals">
+        <h2>Approvals</h2>
+        <div class="grid two">
+          <div class="card">
+            <h3>Allow once</h3>
+            <p>Approves a single request or operation and does not save a reusable rule.</p>
+          </div>
+          <div class="card">
+            <h3>Allow 15 minutes</h3>
+            <p>Saves a temporary exact rule that expires automatically.</p>
+          </div>
+          <div class="card">
+            <h3>Always allow exact request</h3>
+            <p>Saves a persistent exact rule. It is still narrow: same agent, same target, same host or operation descriptor, same input hash, same token or file version.</p>
+          </div>
+          <div class="card">
+            <h3>Deny and pause</h3>
+            <p>Rejects the request and pauses the agent briefly so it cannot immediately retry.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="rules">
+        <h2>Exact rules</h2>
+        <div class="panel">
+          <p>Rules are never broad. They are exact tuples of identity plus operation, selected through one exact-rule module for both profile calls and secure-file operations.</p>
+          <ul>
+            <li>For API profiles: agent + profile + method + host + exact path + body hash + auth type + token version.</li>
+            <li>For secure files: agent + file + material type + operation type + descriptor hash + input hash + file version.</li>
+            <li>Revoked and expired rules are ignored. If multiple reusable exact rules match, persistent rules win before newer temporary rules.</li>
+          </ul>
+          <div class="callout warning">
+            <strong>Version changes revoke trust</strong>
+            Rotating a token or replacing secure file material revokes previously saved rules so old trust does not carry forward silently. Rotation reminders are local, non-blocking app UI; they never authorize, deny, or delay brokered calls.
+          </div>
+          <div class="callout success">
+            <strong>Local reminders only</strong>
+            SecretStore defaults new and migrated profiles and secure files to 90-day rotation reminders. The app shows due, upcoming, off, and snoozed states, but users must rotate or replace provider-side keys themselves.
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="redaction">
+        <h2>Redaction</h2>
+        <div class="panel">
+          <p>Responses are scanned for raw, bearer-prefixed, escaped, percent-encoded, and Base64-sensitive values. Sensitive headers are removed entirely. Secure-file operation executors return their derived sensitive values to the redaction context so callers do not need to reconstruct them.</p>
+          <ul>
+            <li>Profile tokens are added to the redaction context.</li>
+            <li>Derived credentials, such as App Store Connect JWTs, are added to the redaction context.</li>
+            <li>If redaction fails, the body is withheld.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="receipts">
+        <h2>Receipts</h2>
+        <div class="panel">
+          <p>Every decision writes a receipt, including imports, replacements, deletions, allows, denies, failures, and in-flight blocks. A receipt audit module applies shared invariants before persistence: <code>secret_exposed:false</code>, validated request context, agent snapshots, target facts, redaction facts, and requested timestamp.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Stored</th><th>Never stored</th></tr></thead>
+            <tbody>
+              <tr><td>Decision, target ID, operation type, path, hashes, status, timestamps, agent snapshots, optional harness/session context</td><td>Raw token values, decrypted secure-file bytes, JWTs, OAuth access tokens</td></tr>
+              <tr><td>Whether redaction was applied</td><td>Authorization headers</td></tr>
+              <tr><td>Receipt ID for the caller</td><td>Secret export paths</td></tr>
+              <tr><td>Sanitized request context from the CLI or environment</td><td>Client-supplied identity as authorization proof</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <p class="footer">If any step of identity, validation, rule matching, redaction, or receipt writing is uncertain, SecretStore fails closed.</p>
+    </div></main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecretStore Docs</title>
+  <meta name="description" content="Documentation for SecretStore, the local credential firewall for AI agents.">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="mobile-topbar">
+    <strong>SecretStore Docs</strong>
+    <button class="menu-button" data-menu-button>Menu</button>
+  </div>
+  <div class="site-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">🔒</div>
+        <div>
+          <h1>SecretStore</h1>
+          <p>Local credential firewall</p>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <h2>Docs</h2>
+        <nav>
+          <a class="active" href="index.html">Overview</a>
+          <a href="getting-started.html">Getting started</a>
+          <a href="cli.html">CLI reference</a>
+          <a href="agent-skill.html">Agent skill</a>
+          <a href="secure-files.html">Secure file vault</a>
+          <a href="security-model.html">Security model</a>
+          <a href="troubleshooting.html">Troubleshooting</a>
+        </nav>
+      </div>
+      <div class="sidebar-section">
+        <h2>Quick links</h2>
+        <nav>
+          <a class="sidebar-link" href="getting-started.html#first-run">First run</a>
+          <a class="sidebar-link" href="cli.html#call-json">JSON call format</a>
+          <a class="sidebar-link" href="agent-skill.html#install">Install the agent skill</a>
+          <a class="sidebar-link" href="secure-files.html#operations">Secure file operations</a>
+          <a class="sidebar-link" href="security-model.html#receipts">Receipts and audit trail</a>
+        </nav>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="page">
+        <section class="hero">
+          <h1>SecretStore documentation</h1>
+          <p>SecretStore keeps secrets on your Mac, brokers approved API requests through a signed CLI, and returns only redacted results to agents. This site covers the app, CLI, approvals, receipts, and the secure file vault.</p>
+          <div class="badge-row">
+            <div class="badge">macOS native app</div>
+            <div class="badge">Keychain-backed secrets</div>
+            <div class="badge">Exact saved rules</div>
+            <div class="badge">Redacted agent output</div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>What SecretStore does</h2>
+          <div class="grid two">
+            <div class="card">
+              <h3>Protects secrets</h3>
+              <p>API tokens and sensitive file material stay local. The CLI never reveals them, and agents never receive them as plain text.</p>
+            </div>
+            <div class="card">
+              <h3>Brokers attempts</h3>
+              <p>Each agent-initiated brokered attempt follows the same app-owned flow: validate, match exact rules, approve if needed, execute, recheck in flight, redact, then write a receipt.</p>
+            </div>
+            <div class="card">
+              <h3>Records decisions</h3>
+              <p>Every allow, deny, block, failure, import, replacement, and revocation writes a receipt so you can reconstruct what happened later.</p>
+            </div>
+            <div class="card">
+              <h3>Fails closed</h3>
+              <p>If identity, validation, redaction, or receipt writing is uncertain, SecretStore returns an error instead of guessing.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Core concepts</h2>
+          <div class="panel">
+            <h3>Brokered attempts</h3>
+            <p>A brokered attempt is one agent-initiated secret-backed action, either a profile HTTPS call or a secure-file operation. User tests, diagnostics exports, and app maintenance actions are not brokered attempts.</p>
+            <h3>Profiles</h3>
+            <p>Profiles store classic API tokens in Keychain and define the base host, authentication style, and current token version.</p>
+            <h3>Secure files</h3>
+            <p>Secure files store imported secret material such as App Store Connect <code>.p8</code> keys. Files are encrypted on disk with per-file keys in Keychain.</p>
+            <h3>Exact rules</h3>
+            <p>Saved permissions are never broad wildcards. They bind an agent to a specific target, HTTP method or operation type, host, path, input hash, and key version.</p>
+            <h3>Receipts</h3>
+            <p>Receipts provide the audit trail: what asked, what target was used, what decision was made, whether redaction was applied, and optional harness/session context for the request.</p>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Common flows</h2>
+          <div class="grid two">
+            <div class="card">
+              <h3>Brokered API call</h3>
+              <ol>
+                <li>Agent sends <code>agent-secrets call --json</code>.</li>
+                <li>App authenticates the CLI peer and resolves the invoking process.</li>
+                <li>App checks lock, pause, profile, headers, and exact rule state.</li>
+                <li>If needed, the app prompts you for approval.</li>
+                <li>App attaches the real token and performs HTTPS.</li>
+                <li>App redacts the response and writes a receipt.</li>
+              </ol>
+            </div>
+            <div class="card">
+              <h3>Secure file operation</h3>
+              <ol>
+                <li>User imports a secret file into the vault.</li>
+                <li>Agent sends <code>agent-secrets operate --json</code>.</li>
+                <li>App decrypts the file only inside its own process.</li>
+                <li>App generates any derived credential internally.</li>
+                <li>App executes the narrow operation and redacts the output.</li>
+                <li>App writes a receipt with <code>secret_exposed:false</code>.</li>
+              </ol>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Example requests</h2>
+          <div class="code-block">
+            <button class="copy-button" data-copy="#call-example">Copy</button>
+            <pre><code id="call-example">{
+  "protocol_version": 1,
+  "profile": "github-main",
+  "purpose": "Check authenticated user",
+  "method": "GET",
+  "path": "/user",
+  "headers": {
+    "Accept": "application/json"
+  }
+}</code></pre>
+          </div>
+          <div class="code-block">
+            <button class="copy-button" data-copy="#operate-example">Copy</button>
+            <pre><code id="operate-example">{
+  "protocol_version": 1,
+  "target": "app-store-connect-main",
+  "operation": "app_store_connect_call",
+  "purpose": "List apps for release audit",
+  "method": "GET",
+  "path": "/v1/apps",
+  "headers": {
+    "Accept": "application/json"
+  }
+}</code></pre>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Documentation map</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Page</th><th>What it covers</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><a href="getting-started.html">Getting started</a></td><td>Install, first run, onboarding, importing secrets, and running your first request.</td></tr>
+                <tr><td><a href="cli.html">CLI reference</a></td><td>Every supported command, JSON contracts, and example responses.</td></tr>
+                <tr><td><a href="agent-skill.html">Agent skill</a></td><td>Installable agent instructions for safe CLI preflight, calls, secure-file operations, and response handling.</td></tr>
+                <tr><td><a href="secure-files.html">Secure file vault</a></td><td>How encrypted file custody works, supported material types, and operation rules.</td></tr>
+                <tr><td><a href="security-model.html">Security model</a></td><td>Identity, approvals, exact rules, redaction, diagnostics, and receipts.</td></tr>
+                <tr><td><a href="troubleshooting.html">Troubleshooting</a></td><td>Common local issues such as signing, lock state, CLI install, and approval behavior.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <p class="footer">SecretStore is local-first: no cloud sync, no secret export path, no browser extension, and no background service outside the app and its managed CLI.</p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

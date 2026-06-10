@@ -1,0 +1,43 @@
+import AgentSecretsCore
+
+enum AgentSecretsCoreChecks {
+    static func run() async throws {
+        try checkPurposeNormalization()
+        try checkHeaderValidation()
+        try checkURLResolution()
+        try checkRedaction()
+        try await checkMetadataRulesAndRetention()
+        try checkRotationReminderPolicy()
+        try await checkRotationMigrationV4ToV5()
+        try await checkTokenRotationReminderAndRules()
+        try await checkDiagnosticsExport()
+        try checkCLIInstaller()
+        try checkTouchIDUnlockContract()
+        try checkAgentSkillInstaller()
+        try checkCLISignatureMetadata()
+        try checkLocalDataResetModule()
+        try checkIPCProtocolModule()
+        try await checkReceiptAuditModule()
+        try await checkExactRulesModule()
+        try await checkApprovalPromptQueueModule()
+        try await checkSecretCustodyMutationModule()
+        try checkSecureFileMaterialCatalog()
+        try await checkSecureFileOperationCatalog()
+        try await checkBrokeredAttemptFlowModule()
+        try checkAgentSkillContract()
+        try await checkKeychainAndAppLock()
+        try await checkBrokerFailurePrecedenceAndReceipts()
+        try await checkRuleReuseAndBodyHash()
+        try await checkApprovedHTTPSCallRedacts()
+        try await checkHTTPProbeSafety()
+        try await checkLockedProfileDiscoveryWhenAllowed()
+        try await checkPausedAmbiguousAndPromptErrors()
+        try await checkDenyAndPauseAndPersistentRule()
+        try checkSecureFileMaterialInspectionAndJWT()
+        try await checkSecureFileListingAndFingerprintOperation()
+        try await checkSecureFileVaultLifecycleAndEdgeCases()
+        print("AgentSecretsCoreChecks passed")
+    }
+
+}
+try await AgentSecretsCoreChecks.run()

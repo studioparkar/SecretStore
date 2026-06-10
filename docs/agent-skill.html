@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent skill · SecretStore Docs</title>
+  <meta name="description" content="Install and use the SecretStore agent skill so agents use the signed CLI without raw secrets.">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="mobile-topbar"><strong>Agent skill</strong><button class="menu-button" data-menu-button>Menu</button></div>
+  <div class="site-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">SS</div><div><h1>SecretStore</h1><p>Agent skill</p></div></div>
+      <div class="sidebar-section"><h2>Docs</h2><nav>
+        <a href="index.html">Overview</a>
+        <a href="getting-started.html">Getting started</a>
+        <a href="cli.html">CLI reference</a>
+        <a class="active" href="agent-skill.html">Agent skill</a>
+        <a href="secure-files.html">Secure file vault</a>
+        <a href="security-model.html">Security model</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </nav></div>
+      <div class="sidebar-section"><h2>On this page</h2><nav>
+        <a href="#what-it-does">What it does</a>
+        <a href="#install">Install options</a>
+        <a href="#agent-workflow">Agent workflow</a>
+        <a href="#boundaries">Security boundaries</a>
+      </nav></div>
+    </aside>
+    <main class="content"><div class="page">
+      <section class="hero">
+        <h1>Agent skill</h1>
+        <p>The SecretStore skill teaches compatible agents how to find the signed CLI, preflight app state, use the supported JSON contracts, and respect the boundary that agents never receive raw secret material.</p>
+      </section>
+
+      <section class="section" id="what-it-does">
+        <h2>What the skill does</h2>
+        <div class="grid two">
+          <div class="card">
+            <h3>Loads the agent contract</h3>
+            <p>The skill is bundled inside SecretStore.app and also lives in the repository at <code>skills/agent-secrets/SKILL.md</code>. It documents the supported commands, request templates, response checks, and hard safety rules.</p>
+          </div>
+          <div class="card">
+            <h3>Preserves app control</h3>
+            <p>The skill does not grant access, reveal secrets, skip approval prompts, or change SecretStore policy. It only instructs the agent to use the CLI correctly.</p>
+          </div>
+        </div>
+        <div class="callout warning">
+          <strong>No app dependency on Node</strong>
+          SecretStore.app can copy the bundled skill directly into supported agent skill folders. The app and package remain macOS-native and do not depend on Node, npm, or the skills CLI.
+        </div>
+      </section>
+
+      <section class="section" id="install">
+        <h2>Install options</h2>
+        <div class="panel">
+          <h3>From SecretStore.app</h3>
+          <p>Open Settings, then use <strong>Agent Skill</strong> to install the bundled skill for Claude, Codex, or a custom skills folder. Preset installs ask you to authorize the target folder so sandboxed builds can write there.</p>
+
+          <h3>From a local checkout</h3>
+          <p>Run this from the repository root that contains the <code>skills/agent-secrets</code> directory:</p>
+          <div class="code-block"><button class="copy-button" data-copy="#install-local-snippet">Copy</button><pre><code id="install-local-snippet">npx skills add . --skill agent-secrets -g</code></pre></div>
+
+          <h3>From a published repository URL</h3>
+          <p>Use the published SecretStore repository URL for your team or release channel:</p>
+          <div class="code-block"><button class="copy-button" data-copy="#install-repo-snippet">Copy</button><pre><code id="install-repo-snippet">npx skills add &lt;published-agentsecrets-repository-url&gt; --skill agent-secrets -g</code></pre></div>
+
+          <h3>Manual installation</h3>
+          <p>If your agent supports file-based skills, copy <code>skills/agent-secrets/SKILL.md</code> into that agent's skill directory using the name <code>agent-secrets</code>.</p>
+        </div>
+      </section>
+
+      <section class="section" id="agent-workflow">
+        <h2>Agent workflow taught by the skill</h2>
+        <div class="panel">
+          <ol>
+            <li>Run <code>agent-secrets version --json</code> and continue only when <code>ok:true</code>.</li>
+            <li>Run <code>agent-secrets profiles --json</code> for token-backed API profiles.</li>
+            <li>Run <code>agent-secrets files --json</code> before secure-file operations such as App Store Connect calls.</li>
+            <li>Use <code>agent-secrets call --json</code>, flag-mode <code>agent-secrets call</code>, or <code>agent-secrets operate --json</code> with the exact supported request fields.</li>
+            <li>Attach optional <code>request_context</code> audit metadata, or let the CLI derive harness/session labels from environment variables.</li>
+            <li>Require <code>ok:true</code>, verify <code>secret_exposed:false</code>, and preserve <code>receipt_id</code> when reporting results.</li>
+          </ol>
+          <div class="callout success">
+            <strong>Supported secure-file operation examples</strong>
+            The skill includes templates for <code>public_fingerprint</code> and <code>app_store_connect_call</code>. Both still go through app policy, exact-rule matching, approval, redaction, and receipt audit.
+          </div>
+          <div class="callout warning">
+            <strong>Operation shape matters</strong>
+            <code>public_fingerprint</code> sends no method, path, headers, or body. <code>app_store_connect_call</code> sends method, path, and safe application headers only. APNs and Google secure-file calls are not supported yet.
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="boundaries">
+        <h2>Security boundaries</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Allowed</th><th>Forbidden</th></tr></thead>
+          <tbody>
+            <tr><td>Using the signed <code>agent-secrets</code> CLI</td><td>Asking the user to paste raw API keys, tokens, cookies, private keys, or passwords</td></tr>
+            <tr><td>Passing safe application headers such as <code>Accept</code> or <code>Content-Type</code></td><td>Supplying <code>Authorization</code>, <code>Cookie</code>, <code>Proxy-Authorization</code>, <code>X-API-Key</code>, <code>X-Auth-Token</code>, <code>Host</code>, length, transfer, or connection headers</td></tr>
+            <tr><td>Reporting exact <code>error_code</code>, <code>message</code>, and <code>receipt_id</code></td><td>Working around locked, paused, denied, unsafe-header, blocked, or redaction-failed responses</td></tr>
+            <tr><td>Using short, non-secret <code>request_context</code> labels for harness/session audit trails</td><td>Using request context as identity, authorization, prompts, request bodies, tokens, or other secret material</td></tr>
+            <tr><td>Using redacted <code>body_text</code> only when <code>ok:true</code> and <code>secret_exposed:false</code></td><td>Trying to recover redacted bytes or read Keychain, SQLite, app support, secure-file blobs, or receipts for secret material</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <p class="footer">The skill makes the agent safer; it does not expand the CLI contract or change SecretStore approval behavior.</p>
+    </div></main>
+  </div>
+</body>
+</html>

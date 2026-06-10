@@ -1,0 +1,169 @@
+import AgentSecretsCore
+import SwiftUI
+
+struct SecretDetailView: View {
+    @EnvironmentObject private var model: AppModel
+    let profile: SecretProfile
+    @State private var pendingConfirmation: PendingConfirmation?
+    @State private var isConfirmingProfileAction = false
+
+    var activeRules: [AccessRule] {
+        model.rules.filter { $0.secretID == profile.id && $0.revokedAt == nil && ($0.expiresAt ?? .distantFuture) > Date() }
+    }
+
+    var profileReceipts: [Receipt] {
+        model.filteredReceipts(forProfileID: profile.id)
+    }
+
+    private enum PendingConfirmation {
+        case revokeRules
+        case deleteProfile
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(profile.displayName).font(.largeTitle.bold())
+                        Text(profile.baseURL).foregroundStyle(.secondary)
+                        StatusBadge(status: profile.status)
+                    }
+                    Spacer()
+                    Button("Edit") { model.beginEditSecret(profile) }
+                        .accessibilityLabel("Edit secret metadata")
+                }
+
+                Grid(alignment: .leading, horizontalSpacing: 32, verticalSpacing: 10) {
+                    GridRow { Text("Service").foregroundStyle(.secondary); Text(serviceTypeLabel(profile.serviceType)) }
+                    GridRow { Text("Host").foregroundStyle(.secondary); Text(profile.baseHost) }
+                    GridRow { Text("Auth type").foregroundStyle(.secondary); Text(authTypeLabel(profile.authType)) }
+                    GridRow { Text("Token version").foregroundStyle(.secondary); Text("\(profile.tokenVersion)") }
+                    GridRow { Text("Created").foregroundStyle(.secondary); Text(dateTime(profile.createdAt)) }
+                    GridRow { Text("Updated").foregroundStyle(.secondary); Text(dateTime(profile.updatedAt)) }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Secret metadata summary")
+
+                RotationReminderSection(
+                    intervalDays: profile.rotationIntervalDays,
+                    lastRotatedAt: profile.lastRotatedAt,
+                    nextRotationDate: RotationReminderPolicy.nextRotationDate(lastRotatedAt: profile.lastRotatedAt, intervalDays: profile.rotationIntervalDays),
+                    snoozedUntil: profile.rotationSnoozedUntil,
+                    state: model.rotationState(for: profile),
+                    remediationTitle: "Replace Token",
+                    remediationHint: "Replacing the token resets the reminder and revokes saved exact rules.",
+                    updateInterval: { model.updateRotationReminder(for: profile, intervalDays: $0) },
+                    snooze: { model.snoozeRotationReminder(for: profile) },
+                    remediate: { model.beginReplaceToken(profile) }
+                )
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Active rules").font(.title3.bold())
+                    if activeRules.isEmpty {
+                        Text("No active rules.").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(activeRules) { rule in
+                            RuleRow(rule: rule)
+                        }
+                    }
+                }
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { profileActionButtons }
+                    VStack(alignment: .leading, spacing: 8) { profileActionButtons }
+                }
+                .accessibilityElement(children: .contain)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Receipts for this profile").font(.title3.bold())
+                    ReceiptsView(receipts: profileReceipts, profileID: profile.id)
+                        .frame(minHeight: 260)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .navigationTitle(profile.displayName)
+        .confirmationDialog("Confirm destructive action", isPresented: $isConfirmingProfileAction) {
+            switch pendingConfirmation {
+            case .revokeRules:
+                Button("Revoke All Rules", role: .destructive) {
+                    model.revokeAllRules(for: profile)
+                    pendingConfirmation = nil
+                }
+            case .deleteProfile:
+                Button("Delete Profile", role: .destructive) {
+                    model.deleteProfile(profile)
+                    pendingConfirmation = nil
+                }
+            case nil:
+                EmptyView()
+            }
+        } message: {
+            Text("This action cannot be undone.")
+        }
+    }
+
+    @ViewBuilder
+    private var profileActionButtons: some View {
+        if profile.status == .disabled {
+            Button("Enable Profile") { model.enableProfile(profile) }
+        } else {
+            Button("Disable Profile") { model.disableProfile(profile) }
+        }
+        Button("Replace Token") { model.beginReplaceToken(profile) }
+        Button("Revoke All Rules") {
+            pendingConfirmation = .revokeRules
+            isConfirmingProfileAction = true
+        }
+        Button("Delete Profile", role: .destructive) {
+            pendingConfirmation = .deleteProfile
+            isConfirmingProfileAction = true
+        }
+    }
+}
+
+struct RuleRow: View {
+    @EnvironmentObject private var model: AppModel
+    let rule: AccessRule
+    @State private var isConfirmingRevocation = false
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                ruleText
+                Spacer(minLength: 12)
+                revokeButton
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                ruleText
+                revokeButton
+            }
+        }
+        .padding(10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+        .confirmationDialog("Revoke this exact access rule?", isPresented: $isConfirmingRevocation) {
+            Button("Revoke Rule", role: .destructive) {
+                model.revokeRule(rule)
+            }
+        }
+    }
+
+    private var ruleText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(rule.method.rawValue) \(rule.baseHost)\(rule.exactPath)")
+                .font(.headline)
+                .lineLimit(2)
+                .truncationMode(.middle)
+            Text("Scope: \(rule.scope.rawValue) · Body SHA-256: \(rule.requestBodySHA256.map { String($0.prefix(12)) } ?? "none") · Token v\(rule.tokenVersion)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+        }
+    }
+
+    private var revokeButton: some View {
+        Button("Revoke", role: .destructive) { isConfirmingRevocation = true }
+            .accessibilityLabel("Revoke exact access rule")
+    }
+}

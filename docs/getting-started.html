@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting started · SecretStore Docs</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="mobile-topbar">
+    <strong>Getting started</strong>
+    <button class="menu-button" data-menu-button>Menu</button>
+  </div>
+  <div class="site-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">🔒</div><div><h1>SecretStore</h1><p>Local credential firewall</p></div></div>
+      <div class="sidebar-section"><h2>Docs</h2><nav>
+        <a href="index.html">Overview</a>
+        <a class="active" href="getting-started.html">Getting started</a>
+        <a href="cli.html">CLI reference</a>
+        <a href="agent-skill.html">Agent skill</a>
+        <a href="secure-files.html">Secure file vault</a>
+        <a href="security-model.html">Security model</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </nav></div>
+      <div class="sidebar-section"><h2>On this page</h2><nav>
+        <a href="#requirements">Requirements</a>
+        <a href="#first-run">First run</a>
+        <a href="#agent-skill">Install the agent skill</a>
+        <a href="#profiles">Add your first profile</a>
+        <a href="#secure-files">Import a secure file</a>
+        <a href="#first-call">Run the first call</a>
+      </nav></div>
+    </aside>
+    <main class="content"><div class="page">
+      <section class="hero">
+        <h1>Getting started</h1>
+        <p>Follow this path to set up the vault, install the CLI, create your first API profile or secure file, and verify a full brokered request end to end.</p>
+      </section>
+
+      <section class="section" id="requirements">
+        <h2>Requirements</h2>
+        <div class="panel">
+          <ul>
+            <li>macOS with SecretStore.app built or packaged locally.</li>
+            <li>SecretStore.app signed strongly enough to use Keychain and Touch ID if you want biometric unlock.</li>
+            <li>A token or secret file you intend to keep away from agents.</li>
+            <li>A terminal session where you can run <code>agent-secrets</code>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="first-run">
+        <h2>First run</h2>
+        <div class="grid two">
+          <div class="card">
+            <h3>1. Launch the app</h3>
+            <p>The first screen should say <strong>Set Up Vault</strong>. This means the app has not yet created the local lock verifier.</p>
+          </div>
+          <div class="card">
+            <h3>2. Create a passphrase</h3>
+            <p>This passphrase protects the local vault state and gates approval flows, settings, and optional Touch ID enrollment.</p>
+          </div>
+          <div class="card">
+            <h3>3. Complete onboarding</h3>
+            <p>The app guides you through CLI installation, adding your first secret, and reviewing lock behavior.</p>
+          </div>
+          <div class="card">
+            <h3>4. Optional: enable Touch ID</h3>
+            <p>If available, Touch ID lets you unlock without typing the passphrase every time. It still remains bound to the current verifier state.</p>
+          </div>
+        </div>
+      </section>
+      <section class="section" id="agent-skill">
+        <h2>Install the agent skill</h2>
+        <div class="panel">
+          <p>If your agent supports installable skills, add the SecretStore skill before asking it to use the CLI. The skill teaches the supported commands, preflight flow, safe header rules, and response checks.</p>
+          <div class="code-block"><button class="copy-button" data-copy="#skill-install-snippet">Copy</button><pre><code id="skill-install-snippet">npx skills add . --skill agent-secrets -g</code></pre></div>
+          <div class="callout warning">
+            <strong>Still app-gated</strong>
+            Installing the skill does not grant access, reveal secrets, or bypass SecretStore approval prompts. It only tells the agent how to use the signed CLI safely.
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="profiles">
+        <h2>Add your first API profile</h2>
+        <div class="panel">
+          <ol>
+            <li>Open <strong>Vault</strong>.</li>
+            <li>Choose <strong>New Secret</strong>.</li>
+            <li>Pick <strong>GitHub API</strong> or <strong>Generic API</strong>.</li>
+            <li>Enter a display name and token.</li>
+            <li>Save the profile. The token goes into Keychain; metadata goes into SQLite; a local 90-day rotation reminder is enabled by default.</li>
+          </ol>
+          <div class="callout success">
+            <strong>Result</strong>
+            The token is now usable by the broker, but not readable from the CLI or the UI. Reminder status appears in the app only and never blocks agent calls.
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="secure-files">
+        <h2>Import a secure file</h2>
+        <div class="panel">
+          <ol>
+            <li>Open <strong>Secure Files</strong>.</li>
+            <li>Choose <strong>Import File</strong>.</li>
+            <li>Select the material type, such as App Store Connect <code>.p8</code>.</li>
+            <li>Enter safe metadata such as key ID and issuer ID.</li>
+            <li>Select the source file and import it. A local 90-day rotation reminder is enabled by default.</li>
+          </ol>
+          <p>The app reads the source once, encrypts the bytes into app support, stores a per-file encryption key in Keychain, and discards the original path from its own runtime state. Replacing the file later resets its reminder.</p>
+        </div>
+      </section>
+
+      <section class="section" id="first-call">
+        <h2>Run the first brokered request</h2>
+        <div class="code-block">
+          <button class="copy-button" data-copy="#first-call-snippet">Copy</button>
+          <pre><code id="first-call-snippet">cat &lt;&lt;'JSON' | agent-secrets call --json
+{
+  "protocol_version": 1,
+  "profile": "github-main",
+  "purpose": "Check authenticated user",
+  "method": "GET",
+  "path": "/user",
+  "headers": {
+    "Accept": "application/json"
+  }
+}
+JSON</code></pre>
+        </div>
+        <div class="callout warning">
+          <strong>Expected first result</strong>
+          The first time, the app should prompt for approval. If you allow the request, the response should come back with a receipt ID and <code>secret_exposed:false</code>.
+        </div>
+      </section>
+
+      <p class="footer">After first setup, you can stay entirely inside the app and CLI. No cloud setup or browser integration is required.</p>
+    </div></main>
+  </div>
+</body>
+</html>

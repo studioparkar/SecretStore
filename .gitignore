@@ -1,0 +1,70 @@
+# Swift Package Manager build outputs
+.build/
+.swiftpm/xcode/
+.swiftpm/configuration/
+
+# Xcode user/workspace state
+DerivedData/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# Build products and debug symbols
+build/
+Build/
+*.app
+*.dSYM/
+*.ipa
+*.pkg
+*.xcarchive
+
+# Local signing and packaging artifacts
+*.entitlements.local
+*.mobileprovision
+*.provisionprofile
+ExportOptions.plist
+fastlane/.env*
+fastlane/report.xml
+fastlane/screenshots/
+fastlane/metadata/
+fastlane/precheck_report.xml
+
+
+# Local databases and runtime state
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-shm
+*.sqlite-wal
+*.db-shm
+*.db-wal
+
+# Secrets and machine-local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.cer
+*.key
+*.secret
+*.secrets
+
+# Logs and crash reports
+*.log
+*.crash
+*.ips
+
+# macOS filesystem noise
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.Spotlight-V100
+.Trashes
+vendor/
+.bundle/

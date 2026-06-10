@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLI reference · SecretStore Docs</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="mobile-topbar"><strong>CLI reference</strong><button class="menu-button" data-menu-button>Menu</button></div>
+  <div class="site-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">⌘</div><div><h1>SecretStore</h1><p>CLI reference</p></div></div>
+      <div class="sidebar-section"><h2>Docs</h2><nav>
+        <a href="index.html">Overview</a>
+        <a href="getting-started.html">Getting started</a>
+        <a class="active" href="cli.html">CLI reference</a>
+        <a href="agent-skill.html">Agent skill</a>
+        <a href="secure-files.html">Secure file vault</a>
+        <a href="security-model.html">Security model</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+      </nav></div>
+      <div class="sidebar-section"><h2>Commands</h2><nav>
+        <a href="#profiles">profiles</a>
+        <a href="#files">files</a>
+        <a href="#call-json">call --json</a>
+        <a href="#request-context">request context</a>
+        <a href="#operate-json">operate --json</a>
+        <a href="#version">version</a>
+      </nav></div>
+    </aside>
+    <main class="content"><div class="page">
+      <section class="hero">
+        <h1>CLI reference</h1>
+        <p>The supported CLI surface is intentionally narrow. It is designed for safe local brokering, not for secret export or broad local automation.</p>
+      </section>
+      <section class="section">
+        <div class="callout warning">
+          <strong>Agents should load the skill first</strong>
+          Before an agent uses this CLI, install or load the <a href="agent-skill.html">SecretStore agent skill</a> so it follows the supported preflight, request, header, and response-handling contract.
+        </div>
+      </section>
+
+
+      <section class="section" id="profiles">
+        <h2><code>profiles --json</code></h2>
+        <div class="panel">
+          <p>Lists visible API profiles. When profile discovery while locked is disabled, a locked vault returns <code>VAULT_LOCKED</code>.</p>
+          <div class="code-block"><button class="copy-button" data-copy="#profiles-snippet">Copy</button><pre><code id="profiles-snippet">agent-secrets profiles --json</code></pre></div>
+        </div>
+      </section>
+
+      <section class="section" id="files">
+        <h2><code>files --json</code></h2>
+        <div class="panel">
+          <p>Lists visible secure files. Output contains only safe metadata such as display name, material type, version, and fingerprint prefix.</p>
+          <div class="code-block"><button class="copy-button" data-copy="#files-snippet">Copy</button><pre><code id="files-snippet">agent-secrets files --json</code></pre></div>
+          <div class="callout danger"><strong>Not included</strong> Raw file bytes, decrypted payloads, JWTs, service-account keys, and private key material never appear here.</div>
+        </div>
+      </section>
+
+      <section class="section" id="call-json">
+        <h2><code>call --json</code></h2>
+        <div class="panel">
+          <p>Requests a brokered HTTPS call using a classic token profile.</p>
+          <div class="code-block"><button class="copy-button" data-copy="#call-json-snippet">Copy</button><pre><code id="call-json-snippet">{
+  "protocol_version": 1,
+  "profile": "github-main",
+  "purpose": "Check authenticated user",
+  "method": "GET",
+  "path": "/user",
+  "headers": {
+    "Accept": "application/json"
+  },
+  "request_context": {
+    "harness_name": "oh-my-pi",
+    "harness_session_id": "session-id"
+  }
+}</code></pre></div>
+          <h3>Rules</h3>
+          <ul>
+            <li><code>path</code> must start with <code>/</code>.</li>
+            <li>Only safe headers are accepted.</li>
+            <li>The broker owns authentication headers.</li>
+            <li>HTTP method must be one of <code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code>.</li>
+            <li><code>request_context</code> is optional audit metadata for harness and session labels. It is recorded on receipts but never authenticates the agent.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="operate-json">
+        <h2><code>operate --json</code></h2>
+        <div class="panel">
+          <p>Requests a brokered secure-file operation. The app decrypts the file only inside its own process, performs the narrow operation, and returns the redacted result.</p>
+          <h3>Public fingerprint</h3>
+          <div class="code-block"><button class="copy-button" data-copy="#operate-fingerprint-snippet">Copy</button><pre><code id="operate-fingerprint-snippet">{
+  "protocol_version": 1,
+  "target": "app-store-connect-main",
+  "operation": "public_fingerprint",
+  "purpose": "Verify which public key is configured",
+  "headers": {},
+  "request_context": {
+    "harness_name": "oh-my-pi",
+    "harness_session_id": "session-id"
+  }
+}</code></pre></div>
+          <h3>App Store Connect call</h3>
+          <div class="code-block"><button class="copy-button" data-copy="#operate-json-snippet">Copy</button><pre><code id="operate-json-snippet">{
+  "protocol_version": 1,
+  "target": "app-store-connect-main",
+  "operation": "app_store_connect_call",
+  "purpose": "List apps for release audit",
+  "method": "GET",
+  "path": "/v1/apps",
+  "headers": {
+    "Accept": "application/json"
+  },
+  "request_context": {
+    "harness_name": "oh-my-pi",
+    "harness_session_id": "session-id"
+  }
+}</code></pre></div>
+          <div class="callout success"><strong>Current supported operations</strong> <code>public_fingerprint</code> and <code>app_store_connect_call</code>.</div>
+          <div class="callout warning"><strong>Catalog validation</strong> <code>public_fingerprint</code> accepts no method, path, or body and requires no agent-supplied headers. <code>app_store_connect_call</code> requires method and path. APNs and Google secure-file calls currently return <code>UNSUPPORTED_OPERATION</code>.</div>
+        </div>
+      </section>
+      <section class="section" id="request-context">
+        <h2>Request context</h2>
+        <div class="panel">
+          <p><code>call --json</code> and <code>operate --json</code> accept optional <code>request_context</code> metadata. Flag-mode <code>call</code> can attach the same metadata from environment variables. The app stores this on the receipt as audit context only; server-derived process identity remains the authority.</p>
+          <div class="code-block"><button class="copy-button" data-copy="#request-context-snippet">Copy</button><pre><code id="request-context-snippet">"request_context": {
+  "harness_name": "oh-my-pi",
+  "harness_session_id": "session-id"
+}</code></pre></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Field</th><th>Environment fallback</th></tr></thead>
+            <tbody>
+              <tr><td><code>harness_name</code></td><td><code>AGENTSECRETS_HARNESS_NAME</code>, <code>OMP_HARNESS_NAME</code>, <code>PI_HARNESS_NAME</code>, <code>HARNESS_NAME</code></td></tr>
+              <tr><td><code>harness_session_id</code></td><td><code>AGENTSECRETS_HARNESS_SESSION_ID</code>, <code>OMP_SESSION_ID</code>, <code>PI_SESSION_ID</code>, <code>HARNESS_SESSION_ID</code></td></tr>
+            </tbody>
+          </table></div>
+          <div class="callout warning">
+            <strong>Audit metadata only</strong>
+            Values are trimmed, limited to 128 characters, and reject control or bidirectional override characters. Never put secrets, tokens, prompts, request bodies, or user data into request context.
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="version">
+        <h2><code>version --json</code></h2>
+        <div class="panel">
+          <p>Returns protocol version, CLI version, and build identifier.</p>
+          <div class="code-block"><button class="copy-button" data-copy="#version-snippet">Copy</button><pre><code id="version-snippet">agent-secrets version --json</code></pre></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>Unsupported commands</h2>
+        <div class="callout danger">
+          <strong>Forbidden by design</strong>
+          Commands such as <code>get-secret</code>, <code>export-secret</code>, <code>reveal-secret</code>, <code>copy-secret</code>, <code>inject-env</code>, <code>write-dotenv</code>, <code>print-token</code>, <code>dump-keychain</code>, or any equivalent are not part of the product contract.
+        </div>
+      </section>
+
+      <p class="footer">If a command is not listed on this page, treat it as unsupported.</p>
+    </div></main>
+  </div>
+</body>
+</html>
