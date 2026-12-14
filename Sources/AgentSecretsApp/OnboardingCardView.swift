@@ -10,15 +10,19 @@ struct OnboardingCardView: View {
             HStack(spacing: Theme.Spacing.md) {
                 ZStack {
                     RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-                        .fill(Theme.primaryAccent.opacity(0.14))
+                        .fill(Theme.insetSurface)
+                    RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                        .stroke(Theme.hairline, lineWidth: 1)
                     Image(systemName: icon)
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.primaryAccent)
+                        .foregroundStyle(.secondary)
                 }
                 .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
 
                 Text(title)
                     .font(.title3.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(alignment: .leading, spacing: Theme.Spacing.md) {
@@ -28,7 +32,7 @@ struct OnboardingCardView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Theme.primaryAccent)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

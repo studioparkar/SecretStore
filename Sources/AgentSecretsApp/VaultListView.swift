@@ -10,8 +10,8 @@ struct VaultListView: View {
                 if model.isPaused {
                     PauseBanner()
                 }
-                if !model.profilesDueForRotation.isEmpty {
-                    RotationReminderBanner(text: model.rotationSummaryText)
+                if !model.profileRotationSummary.isEmpty {
+                    RotationReminderBanner(summary: model.profileRotationSummary)
                 }
                 VStack(alignment: .leading, spacing: Theme.Spacing.md) {
                     HStack(alignment: .center, spacing: Theme.Spacing.md) {
@@ -95,46 +95,54 @@ struct ProfileRow: View {
         model.rotationState(for: profile)
     }
 
+    private var nextRotationDate: Date? {
+        RotationReminderPolicy.nextRotationDate(
+            lastRotatedAt: profile.lastRotatedAt, intervalDays: profile.rotationIntervalDays)
+    }
+
     private var rotationStatus: String {
         rotationStatusText(
             state: rotationState,
-            nextRotationDate: RotationReminderPolicy.nextRotationDate(
-                lastRotatedAt: profile.lastRotatedAt, intervalDays: profile.rotationIntervalDays),
+            nextRotationDate: nextRotationDate,
             snoozedUntil: profile.rotationSnoozedUntil
         )
     }
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.md) {
+        HStack(alignment: .top, spacing: Theme.Spacing.md) {
             EndpointIconView(host: profile.baseHost)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(profile.displayName)
                     .font(.headline)
-                    .lineLimit(1)
-                HStack(spacing: 4) {
-                    Text(serviceTypeLabel(profile.serviceType))
-                        .lineLimit(1)
-                    Text("•")
-                    Text(profile.baseHost)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text("•")
-                    Text(rotationStatus)
-                        .lineLimit(1)
+                    .lineLimit(2)
+                    .help(profile.displayName)
+                Text(profile.baseHost)
+                    .technicalStyle()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(profile.baseHost)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.Spacing.xs) { pills }
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) { pills }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
-
-            Spacer(minLength: Theme.Spacing.sm)
-            StatusBadge(status: profile.status)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .premiumListRow(isSelected: model.selection == profile.id)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(profile.displayName), \(serviceTypeLabel(profile.serviceType)), host \(profile.baseHost), status \(profile.status.rawValue), \(rotationStatus), active rules \(activeRuleCount)"
+            "\(profile.displayName), \(serviceTypeLabel(profile.serviceType)), host \(profile.baseHost), status \(profile.status.rawValue.capitalized), \(rotationStatus), active rules \(activeRuleCount)"
         )
+    }
+
+    @ViewBuilder
+    private var pills: some View {
+        StatusBadge(status: profile.status)
+        RotationPill(
+            state: rotationState, nextRotationDate: nextRotationDate,
+            snoozedUntil: profile.rotationSnoozedUntil)
     }
 
 }

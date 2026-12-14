@@ -134,20 +134,26 @@ struct SecretEditorSheet: View {
           if let message = draft.validationMessage {
             Text(message)
               .font(.callout)
-              .foregroundStyle(.red)
+              .foregroundStyle(Theme.statusDanger)
+              .fixedSize(horizontal: false, vertical: true)
               .accessibilityLabel("Validation error: \(message)")
           }
 
           if let outcome = testOutcome {
-            HStack(spacing: 6) {
-              Image(systemName: outcome.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(outcome.ok ? Color.green : Color.red)
+            VStack(alignment: .leading, spacing: 6) {
+              StatusPill(
+                outcome.ok ? "Test passed" : "Test failed",
+                tone: outcome.ok ? .ok : .danger,
+                systemImage: outcome.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
               Text(outcome.message)
                 .font(.callout)
-                .foregroundStyle(outcome.ok ? Color.green : Color.red)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Test result: \(outcome.message)")
+            .accessibilityLabel(
+              "Test result: \(outcome.ok ? "passed" : "failed"). \(outcome.message)")
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -329,29 +335,29 @@ struct SecretEditorSheet: View {
       }
 
       ForEach(suggestions) { suggestion in
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
           VStack(alignment: .leading, spacing: 2) {
             Text(suggestion.title)
               .font(.subheadline.weight(.semibold))
-            Text(suggestion.baseURL)
-              .font(.caption)
-              .foregroundStyle(.primary)
+              .fixedSize(horizontal: false, vertical: true)
+            TechnicalText(suggestion.baseURL)
             Text(suggestion.sourceLabel)
               .font(.caption2)
               .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
           }
-
-          Spacer(minLength: 8)
+          .frame(maxWidth: .infinity, alignment: .leading)
 
           Button("Use") {
             applyHostSuggestion(suggestion)
           }
           .buttonStyle(.bordered)
+          .accessibilityLabel("Use \(suggestion.title) base URL")
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 8)
         .background(
-          Color(nsColor: .controlBackgroundColor),
+          Theme.insetSurface,
           in: RoundedRectangle(cornerRadius: 10, style: .continuous))
       }
     }
@@ -444,8 +450,7 @@ struct SecretEditorSheet: View {
           Text(preset.subtitle)
             .font(.caption2)
             .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
+            .fixedSize(horizontal: false, vertical: true)
         }
 
         Spacer(minLength: 4)
@@ -462,13 +467,13 @@ struct SecretEditorSheet: View {
       .background(
         RoundedRectangle(cornerRadius: 10, style: .continuous)
           .fill(
-            isSelected ? Theme.primaryAccent.opacity(0.10) : Color(nsColor: .controlBackgroundColor)
+            isSelected ? Theme.primaryAccent.opacity(0.10) : Theme.insetSurface
           )
       )
       .overlay(
         RoundedRectangle(cornerRadius: 10, style: .continuous)
           .strokeBorder(
-            isSelected ? Theme.primaryAccent : Color(nsColor: .separatorColor),
+            isSelected ? Theme.primaryAccent : Theme.hairline,
             lineWidth: isSelected ? 1.25 : 1)
       )
       .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))

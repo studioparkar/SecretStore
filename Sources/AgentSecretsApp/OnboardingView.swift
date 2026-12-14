@@ -45,10 +45,7 @@ struct OnboardingView: View {
                     HStack(spacing: 6) {
                         ForEach(steps) { step in
                             Capsule()
-                                .fill(
-                                    step.rawValue <= currentStepIndex
-                                        ? Theme.primaryAccent : Theme.insetSurface
-                                )
+                                .fill(progressFill(for: step))
                                 .frame(width: step == model.onboardingStep ? 22 : 7, height: 7)
                         }
                     }
@@ -94,16 +91,21 @@ struct OnboardingView: View {
                         )
                         PremiumSection("CLI path") {
                             PremiumFieldRow("Managed CLI path") {
-                                Text(managedCLIPath)
+                                ManagedCLIPathValue(path: managedCLIPath)
                             }
                         }
-                        Button("Install CLI Now", action: installCLI)
-                            .buttonStyle(.borderedProminent)
-                            .accessibilityLabel("Install CLI now")
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.md) {
+                            Button("Install CLI Now", action: installCLI)
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityLabel("Install CLI now")
+                            model.cliStatus.pill
+                        }
                         if let cliInstallMessage = model.cliInstallMessage {
                             Text(cliInstallMessage)
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     #endif
                 }
@@ -127,10 +129,12 @@ struct OnboardingView: View {
                     } else {
                         Text("Profile ready: \(model.profiles.first?.displayName ?? "Configured")")
                             .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(
                             "You can edit, rotate, disable, or delete profiles later from the Vault."
                         )
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             case .secureVault:
@@ -146,24 +150,23 @@ struct OnboardingView: View {
                     )
                     if model.settings.touchIDAvailable {
                         if model.settings.touchIDEnabled {
-                            Label("Touch ID enabled", systemImage: "checkmark.shield")
-                                .foregroundStyle(.green)
+                            StatusPill(
+                                "Touch ID enabled", tone: .ok, systemImage: "checkmark.shield.fill")
                         } else {
                             Button("Enable Touch ID") { model.setTouchIDEnabled(true) }
                                 .buttonStyle(.borderedProminent)
                                 .accessibilityLabel("Enable Touch ID")
                         }
                     } else {
-                        Label(
-                            "Touch ID unavailable on this Mac",
-                            systemImage: "exclamationmark.triangle"
-                        )
-                        .foregroundStyle(.secondary)
+                        StatusPill(
+                            "Touch ID unavailable on this Mac", tone: .neutral,
+                            systemImage: "touchid")
                     }
                     if let touchIDError = model.touchIDError {
                         Text(touchIDError)
                             .font(.callout)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.statusDanger)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -190,7 +193,7 @@ struct OnboardingView: View {
             RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
                 .stroke(Theme.hairline, lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.05), radius: 24, y: 10)
+        .shadow(color: Theme.elevationShadow, radius: 24, y: 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(40)
         .background {
@@ -199,10 +202,14 @@ struct OnboardingView: View {
         }
     }
 
+    private func progressFill(for step: AppModel.OnboardingStep) -> Color {
+        if step == model.onboardingStep { return Theme.primaryAccent }
+        return step.rawValue < currentStepIndex ? Color.secondary.opacity(0.45) : Theme.insetSurface
+    }
+
     #if !APP_STORE
-        private var managedCLIPath: String {
+        private var managedCLIPath: String? {
             model.runtime.managedCLIURL?.path ?? (try? AgentSecretsPaths.managedCLIURL().path)
-                ?? "Not initialized"
         }
 
         private func installCLI() {

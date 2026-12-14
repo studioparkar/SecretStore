@@ -17,7 +17,7 @@ struct EraseAllDataSheet: View {
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.title2)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.statusDanger)
             }
 
             Text(
@@ -47,7 +47,7 @@ struct EraseAllDataSheet: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.statusDanger)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("Erase all data failed: \(errorMessage)")
             }
@@ -60,7 +60,7 @@ struct EraseAllDataSheet: View {
                     erase()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .tint(Theme.statusDanger)
                 .disabled(confirmationText != Self.confirmationPhrase || isErasing)
                 .accessibilityLabel("Permanently erase all SecretStore data")
             }
@@ -74,7 +74,7 @@ struct EraseAllDataSheet: View {
         Label {
             Text(description).foregroundStyle(.secondary)
         } icon: {
-            Image(systemName: "minus.circle").foregroundStyle(.red)
+            Image(systemName: "minus.circle").foregroundStyle(Theme.statusDanger)
         }
         .fixedSize(horizontal: false, vertical: true)
     }

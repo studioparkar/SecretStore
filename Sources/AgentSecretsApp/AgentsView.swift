@@ -57,31 +57,36 @@ struct AgentRow: View {
         model.activeRuleCountsByAgentID[agent.id, default: 0]
     }
 
+    /// Effective pause, matching `MetadataStore.isAgentPaused`: a timed pause
+    /// only counts while `pauseUntil` is in the future; an expired one is Active.
+    private var isEffectivelyPaused: Bool {
+        agent.pauseUntil.map { $0 > Date() } ?? agent.paused
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             HStack(alignment: .top, spacing: Theme.Spacing.md) {
                 ZStack {
                     RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-                        .fill(Theme.primaryAccent.opacity(0.14))
+                        .fill(Theme.insetSurface)
                     Image(systemName: "terminal.fill")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.primaryAccent)
+                        .foregroundStyle(.secondary)
                 }
                 .frame(width: 40, height: 40)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text(agent.displayName)
                         .font(.headline)
-                    Text(agent.executablePath)
-                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                    TechnicalText(agent.executablePath)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.Spacing.xs) { pills }
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) { pills }
+                    }
                 }
-
-                Spacer(minLength: Theme.Spacing.md)
-
-                SigningBadge(status: agent.signingStatus)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             VStack(spacing: 0) {
@@ -90,20 +95,11 @@ struct AgentRow: View {
                 PremiumFieldRow("Last seen") { Text(dateTime(agent.lastSeenAt)) }
                 rowDivider
                 PremiumFieldRow("Active rules") { Text("\(activeRuleCount)") }
-                rowDivider
-                PremiumFieldRow("Pause until") { Text(agent.pauseUntil.map(dateTime) ?? "—") }
             }
 
-            HStack(spacing: Theme.Spacing.sm) {
-                if agent.paused {
-                    Button("Resume Agent") { model.resumeAgent(agent) }
-                        .accessibilityLabel("Resume agent")
-                } else {
-                    Button("Pause Agent") { model.pauseAgent(agent) }
-                        .accessibilityLabel("Pause agent")
-                }
-                Button("Revoke All Rules", role: .destructive) { isConfirmingRevocation = true }
-                    .accessibilityLabel("Revoke all rules for agent")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.Spacing.sm) { actionButtons }
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) { actionButtons }
             }
         }
         .premiumFieldGroup()
@@ -115,6 +111,39 @@ struct AgentRow: View {
             Text("This action cannot be undone.")
         }
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var pills: some View {
+        stateBadge
+        SigningBadge(status: agent.signingStatus)
+    }
+
+    @ViewBuilder
+    private var stateBadge: some View {
+        if !isEffectivelyPaused {
+            StatusPill("Active", tone: .ok, systemImage: "checkmark.circle.fill")
+        } else if let pauseUntil = agent.pauseUntil {
+            let until =
+                Calendar.current.isDateInToday(pauseUntil)
+                ? pauseUntil.formatted(date: .omitted, time: .shortened) : dateTime(pauseUntil)
+            StatusPill("Paused until \(until)", tone: .warning, systemImage: "pause.circle.fill")
+        } else {
+            StatusPill("Paused", tone: .warning, systemImage: "pause.circle.fill")
+        }
+    }
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        if isEffectivelyPaused {
+            Button("Resume Agent") { model.resumeAgent(agent) }
+                .accessibilityLabel("Resume agent")
+        } else {
+            Button("Pause Agent") { model.pauseAgent(agent) }
+                .accessibilityLabel("Pause agent")
+        }
+        Button("Revoke All Rules", role: .destructive) { isConfirmingRevocation = true }
+            .accessibilityLabel("Revoke all rules for agent")
     }
 
     private var rowDivider: some View {

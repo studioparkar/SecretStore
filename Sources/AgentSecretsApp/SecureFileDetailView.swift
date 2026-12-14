@@ -16,6 +16,14 @@ struct SecureFileDetailView: View {
         model.filteredReceipts(forSecureFileID: file.id)
     }
 
+    private var activeRules: [SecureFileOperationRule] {
+        let now = Date()
+        return model.secureFileRules.filter {
+            $0.secretFileID == file.id && $0.revokedAt == nil
+                && ($0.expiresAt ?? .distantFuture) > now
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -37,6 +45,18 @@ struct SecureFileDetailView: View {
                     snooze: { model.snoozeRotationReminder(for: file) },
                     remediate: replaceAction
                 )
+
+                PremiumSection("Active rules") {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                        if activeRules.isEmpty {
+                            Text("No active rules.").foregroundStyle(.secondary)
+                        } else {
+                            ForEach(activeRules) { rule in
+                                SecureFileRuleRow(rule: rule)
+                            }
+                        }
+                    }
+                }
 
                 safeMetadata
 
@@ -69,60 +89,85 @@ struct SecureFileDetailView: View {
     }
 
     private var hero: some View {
-        HStack(alignment: .center, spacing: Theme.Spacing.lg) {
-            Image(systemName: "doc.text.fill")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(
-                    Theme.primaryAccent,
-                    in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
-                )
-
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
-                        Text(file.displayName)
-                            .font(.largeTitle.bold())
-                        StatusBadge(status: file.status)
-                    }
-
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                        Text(file.displayName)
-                            .font(.largeTitle.bold())
-                        StatusBadge(status: file.status)
-                    }
-                }
-
-                Text(materialSubtitle)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer(minLength: Theme.Spacing.lg)
-
-            ViewThatFits(in: .horizontal) {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: Theme.Spacing.lg) {
+                heroIcon
+                heroTitleBlock(stacked: false)
+                Spacer(minLength: Theme.Spacing.lg)
                 HStack(spacing: 8) { heroActionButtons }
-                VStack(alignment: .trailing, spacing: 8) { heroActionButtons }
+            }
+            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                HStack(alignment: .center, spacing: Theme.Spacing.lg) {
+                    heroIcon
+                    heroTitleBlock(stacked: true)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { heroActionButtons }
+                    VStack(alignment: .leading, spacing: 8) { heroActionButtons }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var heroIcon: some View {
+        Image(systemName: "doc.text.fill")
+            .font(.system(size: 30, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(width: 64, height: 64)
+            .background(
+                Theme.insetSurface,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                    .stroke(Theme.hairline, lineWidth: 1)
+            )
+            .accessibilityHidden(true)
+    }
+
+    private func heroTitleBlock(stacked: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            if stacked {
+                Text(file.displayName)
+                    .font(.largeTitle.bold())
+                    .fixedSize(horizontal: false, vertical: true)
+                heroPills
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                    Text(file.displayName)
+                        .font(.largeTitle.bold())
+                    heroPills
+                }
+            }
+
+            Text(secureFileMaterialLabel(file.materialType))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var heroPills: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            StatusBadge(status: file.status)
+            StatusPill("v\(file.version)", tone: .neutral, systemImage: "number")
+                .accessibilityLabel("Version \(file.version)")
+        }
+    }
+
     private var secureFileSummary: some View {
         VStack(spacing: 0) {
             PremiumFieldRow("ID") {
-                CopyValueView(value: file.id, copyLabel: "secure file ID")
+                CopyValueView(value: file.id, copyLabel: "secure file ID", monospaced: true)
             }
             fieldDivider
             PremiumFieldRow("SHA-256") {
-                CopyValueView(value: file.sha256, copyLabel: "SHA-256")
+                CopyValueView(value: file.sha256, copyLabel: "SHA-256", monospaced: true)
             }
             fieldDivider
             PremiumFieldRow("Fingerprint") {
                 if let fingerprint = file.publicFingerprint {
-                    CopyValueView(value: fingerprint, copyLabel: "fingerprint")
+                    CopyValueView(value: fingerprint, copyLabel: "fingerprint", monospaced: true)
                 } else {
                     Text("—")
                 }
@@ -179,10 +224,6 @@ struct SecureFileDetailView: View {
         }
     }
 
-    private var materialSubtitle: String {
-        "\(file.materialType.rawValue.replacing("_", with: " ").capitalized) • v\(file.version)"
-    }
-
     private var fieldDivider: some View {
         Divider()
             .overlay(Theme.hairline)
@@ -203,5 +244,59 @@ struct SecureFileDetailView: View {
             Button("Disable File") { model.disableSecureFile(file) }
         }
         Button("Delete File", role: .destructive) { isConfirmingDelete = true }
+    }
+}
+
+private struct SecureFileRuleRow: View {
+    let rule: SecureFileOperationRule
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            SecureFileRuleSummary(rule: rule, now: context.date)
+        }
+        .padding(10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Full, untruncated description of a secure-file operation rule.
+struct SecureFileRuleSummary: View {
+    let rule: SecureFileOperationRule
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            RuleLifecycleHeader(
+                scope: rule.scope, expiresAt: rule.expiresAt, revokedAt: rule.revokedAt,
+                revokedReason: rule.revokedReason, now: now)
+            Text(secureFileOperationLabel(rule.operationType))
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+            RuleHashLine(
+                label: "Operation descriptor SHA-256", value: rule.operationDescriptorSHA256)
+            RuleHashLine(label: "Input SHA-256", value: rule.inputSHA256)
+            Text("File v\(rule.fileVersion)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+func secureFileOperationLabel(_ operation: SecureFileOperationType) -> String {
+    switch operation {
+    case .appStoreConnectCall: "App Store Connect call"
+    case .apnsRequest: "APNs request"
+    case .googleServiceAccountCall: "Google service account call"
+    case .publicFingerprint: "Public fingerprint"
+    }
+}
+
+private func secureFileMaterialLabel(_ materialType: SecretMaterialType) -> String {
+    switch materialType {
+    case .appStoreConnectP8: "App Store Connect key (.p8)"
+    case .apnsP8: "APNs key (.p8)"
+    case .googleServiceAccountJSON: "Google service account JSON"
+    case .genericPEMPrivateKey: "PEM private key"
     }
 }

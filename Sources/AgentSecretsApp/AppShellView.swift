@@ -62,11 +62,10 @@ private struct AgentSidebarView: View {
   private var vaultItems: [AgentSidebarItem] {
     [
       AgentSidebarItem(
-        route: .vault, title: "Vault", systemImage: "key.fill", iconColor: Theme.primaryAccent,
-        count: model.profiles.count),
+        route: .vault, title: "Vault", systemImage: "key.fill", count: model.profiles.count),
       AgentSidebarItem(
         route: .secureFiles, title: "Files", systemImage: "doc.fill",
-        iconColor: Theme.statusOK, count: model.secureFiles.count),
+        count: model.secureFiles.count),
     ]
   }
 
@@ -74,18 +73,17 @@ private struct AgentSidebarView: View {
     [
       AgentSidebarItem(
         route: .receipts, title: "Receipts", systemImage: "doc.text.magnifyingglass",
-        iconColor: Theme.statusWarning, count: model.receipts.count),
+        count: model.receipts.count),
       AgentSidebarItem(
         route: .agents, title: "Agents", systemImage: "terminal.fill",
-        iconColor: .cyan, count: model.agents.count),
+        count: model.agents.count),
     ]
   }
 
   private var systemItems: [AgentSidebarItem] {
     [
       AgentSidebarItem(
-        route: .settings, title: "Settings", systemImage: "gearshape.fill",
-        iconColor: .gray, count: nil)
+        route: .settings, title: "Settings", systemImage: "gearshape.fill", count: nil)
     ]
   }
 
@@ -112,7 +110,9 @@ private struct AgentSidebarView: View {
   }
 
   private var identityHeader: some View {
-    HStack(alignment: .center, spacing: Theme.Spacing.md) {
+    // Pill sits under the title so a wide "Access paused" pill never squeezes or
+    // hyphenates the product name.
+    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
       VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
         Label("SecretStore", systemImage: "lock.shield.fill")
           .font(.headline.weight(.semibold))
@@ -122,11 +122,13 @@ private struct AgentSidebarView: View {
           .foregroundStyle(.secondary)
       }
 
-      Spacer(minLength: Theme.Spacing.sm)
-
-      Text(model.isPaused ? "Paused" : "Protected")
-        .statusCapsule(model.isPaused ? Theme.statusWarning : Theme.statusOK)
+      if model.isPaused {
+        StatusPill("Access paused", tone: .warning, systemImage: "pause.circle.fill")
+      } else {
+        StatusPill("Access on", tone: .ok, systemImage: "checkmark.shield.fill")
+      }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(Theme.Spacing.md)
     .background(
       Theme.elevatedSurface.opacity(0.72),
@@ -207,7 +209,6 @@ private struct AgentSidebarItem: Identifiable {
   let route: AppModel.Route
   let title: String
   let systemImage: String
-  let iconColor: Color
   let count: Int?
 
   var id: AppModel.Route { route }
@@ -219,7 +220,6 @@ private struct AgentSidebarRow: View {
   let action: () -> Void
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.colorScheme) private var colorScheme
 
   @State private var isHovered = false
 
@@ -228,30 +228,32 @@ private struct AgentSidebarRow: View {
       HStack(spacing: Theme.Spacing.md) {
         ZStack {
           RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
-            .fill(isSelected ? selectedIconBackground : item.iconColor.opacity(0.16))
+            .fill(isSelected ? Theme.selectedForeground.opacity(0.12) : Theme.insetSurface)
           Image(systemName: item.systemImage)
             .font(.system(size: 13, weight: .semibold))
             .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(isSelected ? selectedIconForeground : item.iconColor)
+            .foregroundStyle(
+              isSelected ? AnyShapeStyle(Theme.selectedForeground) : AnyShapeStyle(.secondary))
         }
         .frame(width: 28, height: 28)
 
         Text(item.title)
           .font(.callout.weight(.semibold))
-          .foregroundStyle(textForeground)
-          .lineLimit(1)
+          .foregroundStyle(isSelected ? Theme.selectedForeground : .primary)
 
         Spacer(minLength: Theme.Spacing.sm)
 
         if let count = item.count {
           Text(formattedCount(count))
             .font(.caption.weight(.semibold))
-            .foregroundStyle(countForeground)
-            .lineLimit(1)
+            .foregroundStyle(
+              isSelected
+                ? AnyShapeStyle(Theme.selectedForeground.opacity(0.75)) : AnyShapeStyle(.secondary)
+            )
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(countBackground, in: Capsule())
+            .background(Theme.insetSurface, in: Capsule())
             .accessibilityLabel("\(count)")
         }
       }
@@ -293,32 +295,6 @@ private struct AgentSidebarRow: View {
       return Theme.sidebarSelected
     }
     return isHovered ? Theme.elevatedSurface.opacity(0.75) : .clear
-  }
-
-  private var textForeground: Color {
-    if isSelected {
-      return colorScheme == .dark ? .white : Color(red: 0.05, green: 0.10, blue: 0.16)
-    }
-    return .primary
-  }
-
-  private var countForeground: Color {
-    if isSelected {
-      return textForeground
-    }
-    return .secondary
-  }
-
-  private var countBackground: Color {
-    isSelected ? Color.white.opacity(colorScheme == .dark ? 0.18 : 0.32) : Theme.insetSurface
-  }
-
-  private var selectedIconBackground: Color {
-    colorScheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.72)
-  }
-
-  private var selectedIconForeground: Color {
-    colorScheme == .dark ? .white : Theme.primaryAccent
   }
 
   private func formattedCount(_ count: Int) -> String {

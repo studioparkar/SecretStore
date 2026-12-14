@@ -15,33 +15,20 @@ struct SecureFilesView: View {
     var body: some View {
         HSplitView {
             VStack(alignment: .leading, spacing: 0) {
-                if !model.secureFilesDueForRotation.isEmpty {
-                    RotationReminderBanner(text: model.rotationSummaryText)
+                if !model.secureFileRotationSummary.isEmpty {
+                    RotationReminderBanner(summary: model.secureFileRotationSummary)
                 }
 
                 VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-                    HStack(alignment: .center, spacing: Theme.Spacing.md) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                            Text("Secure Files")
-                                .font(.title2.weight(.semibold))
-                            Text("P8, PEM, and service-account material")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center, spacing: Theme.Spacing.md) {
+                            headerTitle
+                            Spacer(minLength: Theme.Spacing.md)
+                            headerActions
                         }
-
-                        Spacer()
-
-                        HStack(spacing: Theme.Spacing.sm) {
-                            if !model.legacyDemoSecureFiles.isEmpty {
-                                Button("Remove Demo Files", role: .destructive) {
-                                    model.removeLegacyDemoSecureFiles()
-                                }
-                                .accessibilityLabel("Remove old demo secure files")
-                            }
-
-                            Button("Import File") { isImportPresented = true }
-                                .buttonStyle(.borderedProminent)
-                                .accessibilityLabel("Import secure file")
+                        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                            headerTitle
+                            headerActions
                         }
                     }
 
@@ -195,6 +182,32 @@ struct SecureFilesView: View {
         }
     }
 
+    private var headerTitle: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Text("Secure Files")
+                .font(.title2.weight(.semibold))
+            Text("P8, PEM, and service-account material")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            if !model.legacyDemoSecureFiles.isEmpty {
+                Button("Remove Demo Files", role: .destructive) {
+                    model.removeLegacyDemoSecureFiles()
+                }
+                .accessibilityLabel("Remove old demo secure files")
+            }
+
+            Button("Import File") { isImportPresented = true }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Import secure file")
+        }
+    }
+
     private func handleVaultDrop(_ providers: [NSItemProvider]) -> Bool {
         guard let provider = providers.first(where: { $0.canLoadObject(ofClass: URL.self) }) else {
             return false
@@ -240,47 +253,61 @@ private struct SecureFileRow: View {
         model.rotationState(for: file)
     }
 
+    private var nextRotationDate: Date? {
+        RotationReminderPolicy.nextRotationDate(
+            lastRotatedAt: file.lastRotatedAt, intervalDays: file.rotationIntervalDays)
+    }
+
     private var rotationStatus: String {
         rotationStatusText(
             state: rotationState,
-            nextRotationDate: RotationReminderPolicy.nextRotationDate(
-                lastRotatedAt: file.lastRotatedAt, intervalDays: file.rotationIntervalDays),
+            nextRotationDate: nextRotationDate,
             snoozedUntil: file.rotationSnoozedUntil
         )
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: Theme.Spacing.md) {
+        HStack(alignment: .top, spacing: Theme.Spacing.md) {
             ZStack {
                 RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
-                    .fill(Theme.primaryAccent.opacity(0.16))
+                    .fill(Theme.insetSurface)
                 Image(systemName: "doc.text.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.primaryAccent)
+                    .foregroundStyle(.secondary)
             }
             .frame(width: 34, height: 34)
 
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(file.displayName)
                     .font(.headline)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .help(file.displayName)
 
-                Text("\(materialTypeDisplay) • v\(file.version) • \(rotationStatus)")
+                Text(materialTypeDisplay)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.Spacing.xs) { pills }
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) { pills }
+                }
             }
-
-            Spacer(minLength: Theme.Spacing.sm)
-
-            StatusBadge(status: file.status)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .premiumListRow(isSelected: model.secureFileSelection == file.id)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(file.displayName), \(file.materialType.rawValue), version \(file.version), status \(file.status.rawValue), \(rotationStatus)"
+            "\(file.displayName), \(materialTypeDisplay), version \(file.version), status \(file.status.rawValue.capitalized), \(rotationStatus)"
         )
+    }
+
+    @ViewBuilder
+    private var pills: some View {
+        StatusBadge(status: file.status)
+        StatusPill("v\(file.version)", tone: .neutral, systemImage: "number")
+        RotationPill(
+            state: rotationState, nextRotationDate: nextRotationDate,
+            snoozedUntil: file.rotationSnoozedUntil)
     }
 
     private var materialTypeDisplay: String {

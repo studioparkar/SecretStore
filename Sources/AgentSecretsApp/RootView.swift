@@ -18,7 +18,9 @@ struct RootView: View {
             SecretEditorSheet(sheet: sheet, initialDraft: model.makeDraft(for: sheet))
                 .environmentObject(model)
         }
-        .overlay(alignment: .top) {
+        .overlay {
+            // ApprovalPromptView sizes itself to this space: header and decision
+            // buttons stay pinned, the details scroll, and it never runs off-screen.
             if let prompt = model.pendingApproval, !model.isLocked {
                 ApprovalPromptView(prompt: prompt)
                     .environmentObject(model)

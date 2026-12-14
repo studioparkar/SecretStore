@@ -67,6 +67,26 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     }
   }
 
+  /// Outcome of the managed CLI install flow. The detail text stays in `cliInstallMessage`.
+  enum CLIInstallStatus: Equatable {
+    case notInstalled
+    case installed
+    case upToDate
+    case repaired
+    case repairNeeded
+    case failed
+    case appStoreBundled
+  }
+
+  /// Outcome of the agent skill install flow. The detail text stays in `skillInstallMessage`.
+  enum AgentSkillInstallStatus: Equatable {
+    /// Not installed or checked this session; the sandboxed app can't inspect agent skill folders.
+    case unknown
+    case installed
+    case failed
+    case bundledSkillMissing
+  }
+
   struct RuntimeState: Equatable {
     var appSupportURL: URL?
     var databaseURL: URL?
@@ -125,8 +145,11 @@ final class AppModel: ObservableObject, @unchecked Sendable {
   }
   #if !APP_STORE
     @Published var cliInstallMessage: String?
-    @Published private(set) var isCLIRepairRecommended = false
+    @Published private(set) var cliStatus: CLIInstallStatus = .notInstalled
     @Published var skillInstallMessage: String?
+    @Published private(set) var skillStatus: AgentSkillInstallStatus = .unknown
+
+    var isCLIRepairRecommended: Bool { cliStatus == .repairNeeded }
   #endif
   @Published var agentFilter = "" {
     didSet { refreshVaultProjection() }
@@ -204,16 +227,12 @@ final class AppModel: ObservableObject, @unchecked Sendable {
   var rotationWarningDays: Int { RotationReminderPolicy.warningWindowDays }
   var rotationSnoozeDays: Int { RotationReminderPolicy.snoozeDays }
 
-  var profilesDueForRotation: [SecretProfile] {
-    vaultProjectionSnapshot.profilesDueForRotation
+  var profileRotationSummary: RotationSummary {
+    vaultProjectionSnapshot.profileRotationSummary
   }
 
-  var secureFilesDueForRotation: [SecureFileRecord] {
-    vaultProjectionSnapshot.secureFilesDueForRotation
-  }
-
-  var rotationSummaryText: String {
-    vaultProjectionSnapshot.rotationSummaryText
+  var secureFileRotationSummary: RotationSummary {
+    vaultProjectionSnapshot.secureFileRotationSummary
   }
 
   func rotationState(for profile: SecretProfile, now: Date = .now) -> RotationReminderState {
@@ -330,6 +349,11 @@ final class AppModel: ObservableObject, @unchecked Sendable {
       launchedRuntime.socketURL = try AgentSecretsPaths.socketURL()
       #if !APP_STORE
         launchedRuntime.managedCLIURL = try AgentSecretsPaths.managedCLIURL()
+        if let managedCLIURL = launchedRuntime.managedCLIURL,
+          FileManager.default.isExecutableFile(atPath: managedCLIURL.path)
+        {
+          cliStatus = .installed
+        }
       #endif
       runtime = launchedRuntime
       seedInitialAgentIfNeeded()
@@ -1208,15 +1232,21 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     func installCLI() {
       Task {
         guard let vaultActions else {
-          isCLIRepairRecommended = false
+          cliStatus = .failed
           cliInstallMessage = "Vault actions module is unavailable."
           return
         }
+        let repairRequested = isCLIRepairRecommended
         do {
           let result = try await vaultActions.installCLI(
-            fromBundledCandidates: bundledCLICandidateURLs(), repair: isCLIRepairRecommended,
+            fromBundledCandidates: bundledCLICandidateURLs(), repair: repairRequested,
             receiptLimit: settings.receiptMaxRows)
-          isCLIRepairRecommended = result.repairRecommended
+          if result.managedCLIURL != nil {
+            cliStatus =
+              repairRequested ? .repaired : (result.installedOrUpdated ? .installed : .upToDate)
+          } else {
+            cliStatus = result.repairRecommended ? .repairNeeded : .failed
+          }
           cliInstallMessage = [result.message, result.auditMessage]
             .compactMap { $0 }
             .joined(separator: "\n\n")
@@ -1228,7 +1258,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
           }
         } catch {
           cliInstallMessage = "CLI install receipt failed: \(displayMessage(for: error))"
-          isCLIRepairRecommended = false
+          cliStatus = .failed
         }
       }
     }
@@ -1252,6 +1282,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
       let response = panel.runModal()
       guard response == .OK, let url = panel.url else { return }
       guard selectedDirectory(url, covers: expectedRoot) else {
+        skillStatus = .failed
         skillInstallMessage = "Choose \(expectedRoot.path) or one of its parent folders."
         return
       }
@@ -1283,16 +1314,27 @@ final class AppModel: ObservableObject, @unchecked Sendable {
           }
         }
         guard let vaultActions else {
+          skillStatus = .failed
           skillInstallMessage = "Vault actions module is unavailable."
           return
         }
+        let candidates = bundledAgentSkillCandidateURLs()
+        let bundledSkillExists = candidates.contains {
+          FileManager.default.fileExists(atPath: $0.path)
+        }
         do {
           let result = try await vaultActions.installAgentSkill(
-            fromBundledCandidates: bundledAgentSkillCandidateURLs(), to: target,
+            fromBundledCandidates: candidates, to: target,
             receiptLimit: settings.receiptMaxRows)
+          if result.installedSkillURL != nil {
+            skillStatus = .installed
+          } else {
+            skillStatus = bundledSkillExists ? .failed : .bundledSkillMissing
+          }
           skillInstallMessage = result.message
           apply(result.snapshot)
         } catch {
+          skillStatus = .failed
           skillInstallMessage = "Agent skill install failed: \(displayMessage(for: error))"
         }
       }
@@ -1408,8 +1450,9 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     receiptFilter = ""
     #if !APP_STORE
       cliInstallMessage = nil
-      isCLIRepairRecommended = false
+      cliStatus = .notInstalled
       skillInstallMessage = nil
+      skillStatus = .unknown
     #endif
     agentFilter = ""
     profiles = []

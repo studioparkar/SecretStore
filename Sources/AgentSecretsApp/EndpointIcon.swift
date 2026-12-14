@@ -188,7 +188,6 @@ struct EndpointIconView: View {
     var symbolSize: CGFloat = 16
     var prominent: Bool = false
     var fallbackSystemImage: String = "key.fill"
-    var tileColor: Color = Theme.primaryAccent
 
     #if !APP_STORE
         @EnvironmentObject private var iconStore: EndpointIconStore
@@ -202,7 +201,7 @@ struct EndpointIconView: View {
             #else
                 if let image {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(Color.white)
+                        .fill(Theme.faviconPlate)
                         .overlay(
                             Image(nsImage: image)
                                 .resizable()
@@ -234,11 +233,15 @@ struct EndpointIconView: View {
     @ViewBuilder
     private var fallbackTile: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(prominent ? tileColor : tileColor.opacity(0.16))
+            .fill(Theme.insetSurface)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(Theme.hairline, lineWidth: 1)
+            )
             .overlay(
                 Image(systemName: fallbackSystemImage)
                     .font(.system(size: symbolSize, weight: .semibold))
-                    .foregroundStyle(prominent ? Color.white : tileColor)
+                    .foregroundStyle(prominent ? .primary : .secondary)
             )
     }
 }

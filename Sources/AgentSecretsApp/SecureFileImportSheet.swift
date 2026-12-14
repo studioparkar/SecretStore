@@ -98,10 +98,9 @@ struct SecureFileImportSheet: View {
         TextField("Display name", text: $displayName)
           .textFieldStyle(.roundedBorder)
         Picker("Material type", selection: $materialType) {
-          Text("App Store Connect .p8").tag(SecretMaterialType.appStoreConnectP8)
-          Text("APNs .p8").tag(SecretMaterialType.apnsP8)
-          Text("Google service account JSON").tag(SecretMaterialType.googleServiceAccountJSON)
-          Text("Generic PEM private key").tag(SecretMaterialType.genericPEMPrivateKey)
+          ForEach(SecretMaterialType.allCases, id: \.self) { type in
+            Text(Self.materialTypeLabel(type)).tag(type)
+          }
         }
         .onChange(of: materialType) { _, newValue in
           validationMessage = nil
@@ -111,7 +110,7 @@ struct SecureFileImportSheet: View {
         }
       } else {
         LabeledContent("Display name", value: fileToReplace?.displayName ?? "")
-        LabeledContent("Material type", value: currentMaterialType.rawValue)
+        LabeledContent("Material type", value: Self.materialTypeLabel(currentMaterialType))
       }
 
       metadataFields
@@ -123,7 +122,9 @@ struct SecureFileImportSheet: View {
       if let validationMessage {
         Text(validationMessage)
           .font(.callout)
-          .foregroundStyle(.red)
+          .foregroundStyle(Theme.statusDanger)
+          .textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
       }
 
       HStack {
@@ -164,12 +165,15 @@ struct SecureFileImportSheet: View {
   @ViewBuilder
   private var fileDropArea: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack {
-        Button(source == nil ? "Choose File" : "Change File") { isPickingFile = true }
-        Text(source?.fileName ?? "No file selected")
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .truncationMode(.middle)
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .firstTextBaseline) {
+          chooseFileButton
+          selectedFileName
+        }
+        VStack(alignment: .leading, spacing: 6) {
+          chooseFileButton
+          selectedFileName
+        }
       }
       Text("or drag a file here")
         .font(.caption)
@@ -207,6 +211,35 @@ struct SecureFileImportSheet: View {
       Text(line)
         .font(.caption)
         .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private var chooseFileButton: some View {
+    Button(source == nil ? "Choose File" : "Change File") { isPickingFile = true }
+  }
+
+  @ViewBuilder
+  private var selectedFileName: some View {
+    if let fileName = source?.fileName {
+      Text(fileName)
+        .foregroundStyle(.secondary)
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .help(fileName)
+        .accessibilityLabel("Selected file: \(fileName)")
+    } else {
+      Text("No file selected")
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  private static func materialTypeLabel(_ type: SecretMaterialType) -> String {
+    switch type {
+    case .appStoreConnectP8: "App Store Connect .p8"
+    case .apnsP8: "APNs .p8"
+    case .googleServiceAccountJSON: "Google service account JSON"
+    case .genericPEMPrivateKey: "Generic PEM private key"
     }
   }
 

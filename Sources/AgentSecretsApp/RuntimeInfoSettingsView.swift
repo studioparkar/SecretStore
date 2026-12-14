@@ -13,15 +13,15 @@ struct RuntimeInfoSettingsView: View {
                         PremiumFieldRow("Build") { Text(buildNumber) }
                         rowDivider
                         PremiumFieldRow("App support") {
-                            Text(model.runtime.appSupportURL?.path ?? "Not initialized")
+                            pathValue(model.runtime.appSupportURL, copyLabel: "app support path")
                         }
                         rowDivider
                         PremiumFieldRow("SQLite") {
-                            Text(model.runtime.databaseURL?.path ?? "Not initialized")
+                            pathValue(model.runtime.databaseURL, copyLabel: "database path")
                         }
                         rowDivider
                         PremiumFieldRow("IPC socket") {
-                            Text(model.runtime.socketURL?.path ?? "Not initialized")
+                            pathValue(model.runtime.socketURL, copyLabel: "IPC socket path")
                         }
                     }
                 }
@@ -37,6 +37,16 @@ struct RuntimeInfoSettingsView: View {
         Divider()
             .overlay(Theme.hairline)
             .padding(.vertical, Theme.Spacing.sm)
+    }
+
+    @ViewBuilder
+    private func pathValue(_ url: URL?, copyLabel: String) -> some View {
+        if let url {
+            CopyValueView(value: url.path, copyLabel: copyLabel, monospaced: true)
+        } else {
+            Text("Not initialized")
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var appVersion: String {

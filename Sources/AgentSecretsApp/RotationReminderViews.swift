@@ -1,30 +1,103 @@
 import AgentSecretsCore
 import SwiftUI
 
-struct PauseBanner: View {
+/// Full-width state banner: tone-coloured icon on a tone tint, primary text that wraps.
+private struct StateBanner: View {
+    let text: String
+    let systemImage: String
+    let tone: StatusTone
+    let accessibilityText: String
+
     var body: some View {
-        Label(
-            "Global pause is active. New calls and saved rules are blocked until resumed.",
-            systemImage: "pause.circle.fill"
-        )
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+            Image(systemName: systemImage)
+                .foregroundStyle(tone.color)
+            Text(text)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.orange.opacity(0.15))
-        .foregroundStyle(.orange)
-        .accessibilityLabel("Global pause banner")
+        .background(tone.color.opacity(0.14))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+}
+
+struct PauseBanner: View {
+    var body: some View {
+        StateBanner(
+            text: "Global pause is active. New calls and saved rules are blocked until resumed.",
+            systemImage: "pause.circle.fill",
+            tone: .warning,
+            accessibilityText:
+                "Global pause banner: new calls and saved rules are blocked until resumed"
+        )
     }
 }
 
 struct RotationReminderBanner: View {
-    let text: String
+    let summary: RotationSummary
 
     var body: some View {
-        Label(text, systemImage: "arrow.triangle.2.circlepath.circle.fill")
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(.yellow.opacity(0.18))
-            .foregroundStyle(.primary)
-            .accessibilityLabel("Rotation reminder banner: \(text)")
+        StateBanner(
+            text: summary.text,
+            systemImage: summary.due > 0
+                ? "exclamationmark.arrow.triangle.2.circlepath" : "clock.arrow.circlepath",
+            tone: summary.due > 0 ? .danger : .warning,
+            accessibilityText: "Rotation reminder banner: \(summary.text)"
+        )
+    }
+}
+
+/// Rotation-reminder state as a status pill. List rows hide the quiet states
+/// (`ok`, `off`); detail screens pass `showsQuietStates` to always show one.
+struct RotationPill: View {
+    let state: RotationReminderState
+    let nextRotationDate: Date?
+    let snoozedUntil: Date?
+    var showsQuietStates = false
+
+    private static let secondsPerDay: TimeInterval = 24 * 60 * 60
+
+    var body: some View {
+        if let presentation {
+            StatusPill(
+                presentation.label, tone: presentation.tone, systemImage: presentation.symbol)
+        }
+    }
+
+    private var presentation: (label: String, tone: StatusTone, symbol: String)? {
+        let now = Date()
+        switch state {
+        case .upcoming:
+            guard let nextRotationDate else {
+                return ("Rotation upcoming", .warning, "clock.arrow.circlepath")
+            }
+            let days = max(
+                1, Int((nextRotationDate.timeIntervalSince(now) / Self.secondsPerDay).rounded(.up)))
+            return (
+                "Rotates in \(days) \(days == 1 ? "day" : "days")", .warning,
+                "clock.arrow.circlepath"
+            )
+        case .due:
+            let overdueDays =
+                nextRotationDate.map { Int(now.timeIntervalSince($0) / Self.secondsPerDay) } ?? 0
+            let label =
+                overdueDays >= 1
+                ? "Overdue \(overdueDays) \(overdueDays == 1 ? "day" : "days")" : "Rotation due"
+            return (label, .danger, "exclamationmark.arrow.triangle.2.circlepath")
+        case .snoozed:
+            let label =
+                snoozedUntil.map {
+                    "Snoozed until \($0.formatted(.dateTime.month(.abbreviated).day()))"
+                } ?? "Reminder snoozed"
+            return (label, .neutral, "moon.zzz.fill")
+        case .ok:
+            return showsQuietStates ? ("On schedule", .ok, "checkmark.circle.fill") : nil
+        case .off:
+            return showsQuietStates ? ("Reminders off", .neutral, "bell.slash.fill") : nil
+        }
     }
 }
 
@@ -55,10 +128,9 @@ struct RotationReminderSection: View {
             Text("Rotation reminder").font(.title3.bold())
             VStack(spacing: 0) {
                 PremiumFieldRow("State") {
-                    Text(
-                        rotationStatusText(
-                            state: state, nextRotationDate: nextRotationDate,
-                            snoozedUntil: snoozedUntil))
+                    RotationPill(
+                        state: state, nextRotationDate: nextRotationDate,
+                        snoozedUntil: snoozedUntil, showsQuietStates: true)
                 }
                 rowDivider
                 PremiumFieldRow("Interval") {

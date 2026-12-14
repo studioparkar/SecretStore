@@ -25,9 +25,8 @@ struct VaultProjection {
         var activeRuleCountsByProfileID: [String: Int] = [:]
         var activeRuleCountsByAgentID: [String: Int] = [:]
         var activeRuleCountsBySecureFileID: [String: Int] = [:]
-        var profilesDueForRotation: [SecretProfile] = []
-        var secureFilesDueForRotation: [SecureFileRecord] = []
-        var rotationSummaryText = "No rotation reminders are due."
+        var profileRotationSummary = RotationSummary()
+        var secureFileRotationSummary = RotationSummary()
     }
 
     func snapshot(for inputs: Inputs, now: Date = .now) -> Snapshot {
@@ -43,9 +42,14 @@ struct VaultProjection {
         let activeRuleCounts = activeRuleCounts(
             from: inputs.rules, secureFileRules: inputs.secureFileRules, now: now)
         let receiptsByOwner = filteredReceiptsByOwner(from: sortedReceipts)
-        let profilesDueForRotation = profilesDueForRotation(from: inputs.profiles, now: now)
-        let secureFilesDueForRotation = secureFilesDueForRotation(
-            from: inputs.secureFiles, now: now)
+        let profileRotationSummary = RotationSummary(
+            states: inputs.profiles.lazy.filter { $0.status != .deleted }
+                .map { rotationState(for: $0, now: now) },
+            singular: "secret", plural: "secrets")
+        let secureFileRotationSummary = RotationSummary(
+            states: inputs.secureFiles.lazy.filter { $0.status != .deleted }
+                .map { rotationState(for: $0, now: now) },
+            singular: "file", plural: "files")
 
         return Snapshot(
             filteredProfiles: filteredProfiles,
@@ -57,11 +61,8 @@ struct VaultProjection {
             activeRuleCountsByProfileID: activeRuleCounts.byProfileID,
             activeRuleCountsByAgentID: activeRuleCounts.byAgentID,
             activeRuleCountsBySecureFileID: activeRuleCounts.bySecureFileID,
-            profilesDueForRotation: profilesDueForRotation,
-            secureFilesDueForRotation: secureFilesDueForRotation,
-            rotationSummaryText: rotationSummaryText(
-                profileCount: profilesDueForRotation.count,
-                fileCount: secureFilesDueForRotation.count)
+            profileRotationSummary: profileRotationSummary,
+            secureFileRotationSummary: secureFileRotationSummary
         )
     }
 
@@ -185,40 +186,45 @@ struct VaultProjection {
         }
         return (receiptsByProfileID, receiptsBySecureFileID)
     }
+}
 
-    private func profilesDueForRotation(from profiles: [SecretProfile], now: Date)
-        -> [SecretProfile]
-    {
-        profiles.filter { profile in
-            guard profile.status != .deleted else { return false }
-            let state = rotationState(for: profile, now: now)
-            return state == .due || state == .upcoming
+/// Due and upcoming rotation-reminder counts for one kind of vault item, kept
+/// separate so banners can say what is overdue versus what is coming up.
+struct RotationSummary: Sendable, Equatable {
+    var due = 0
+    var upcoming = 0
+    var text = ""
+
+    init() {}
+
+    init<States: Sequence>(states: States, singular: String, plural: String)
+    where States.Element == RotationReminderState {
+        for state in states {
+            switch state {
+            case .due: due += 1
+            case .upcoming: upcoming += 1
+            case .off, .ok, .snoozed: break
+            }
         }
+        text = Self.text(due: due, upcoming: upcoming, singular: singular, plural: plural)
     }
 
-    private func secureFilesDueForRotation(from secureFiles: [SecureFileRecord], now: Date)
-        -> [SecureFileRecord]
-    {
-        secureFiles.filter { secureFile in
-            guard secureFile.status != .deleted else { return false }
-            let state = rotationState(for: secureFile, now: now)
-            return state == .due || state == .upcoming
-        }
-    }
+    var isEmpty: Bool { due == 0 && upcoming == 0 }
 
-    private func rotationSummaryText(profileCount: Int, fileCount: Int) -> String {
-        switch (profileCount, fileCount) {
+    private static func text(due: Int, upcoming: Int, singular: String, plural: String)
+        -> String
+    {
+        let upcomingVerb = upcoming == 1 ? "rotates soon" : "rotate soon"
+        switch (due, upcoming) {
         case (0, 0):
-            return "No rotation reminders are due."
+            return ""
         case (_, 0):
-            return
-                "\(profileCount) API \(profileCount == 1 ? "secret needs" : "secrets need") rotation soon."
+            return "\(due) \(due == 1 ? singular : plural) due for rotation"
         case (0, _):
-            return
-                "\(fileCount) secure \(fileCount == 1 ? "file needs" : "files need") rotation soon."
+            return "\(upcoming) \(upcoming == 1 ? singular : plural) \(upcomingVerb)"
         default:
             return
-                "\(profileCount) API \(profileCount == 1 ? "secret" : "secrets") and \(fileCount) secure \(fileCount == 1 ? "file need" : "files need") rotation soon."
+                "\(due) \(due == 1 ? singular : plural) due for rotation · \(upcoming) \(upcomingVerb)"
         }
     }
 }

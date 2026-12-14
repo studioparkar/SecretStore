@@ -66,6 +66,7 @@ struct GlobalAccessMutationResult: Sendable, Equatable {
     var auditMessage: String?
     var managedCLIURL: URL?
     var repairRecommended: Bool
+    var installedOrUpdated: Bool
   }
 
   struct SkillInstallMutationResult: Sendable, Equatable {
@@ -528,6 +529,7 @@ struct VaultActions: Sendable {
       let decision: Decision
       let errorCode: AgentSecretsErrorCode?
       let repairRecommended: Bool
+      var installedOrUpdated = false
 
       if let bundledURL {
         do {
@@ -537,6 +539,7 @@ struct VaultActions: Sendable {
           decision = .allowed
           errorCode = nil
           repairRecommended = false
+          installedOrUpdated = result.installedOrUpdated
         } catch let error as CLIInstallError {
           message = error.description
           managedURL = nil
@@ -578,7 +581,8 @@ struct VaultActions: Sendable {
       return CLIInstallMutationResult(
         snapshot: refreshedSnapshot, message: message,
         auditMessage: auditFailures.isEmpty ? nil : auditFailures.joined(separator: " "),
-        managedCLIURL: managedURL, repairRecommended: repairRecommended)
+        managedCLIURL: managedURL, repairRecommended: repairRecommended,
+        installedOrUpdated: installedOrUpdated)
     }
 
     func installAgentSkill(

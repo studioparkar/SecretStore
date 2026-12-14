@@ -47,81 +47,26 @@ struct ApprovalPromptView: View {
     @EnvironmentObject private var model: AppModel
     let prompt: ApprovalPrompt
     @State private var isConfirmingPersistentApproval = false
+    /// Measured height of the details at the real width; caps the scroll view so short
+    /// prompts don't stretch while tall ones scroll instead of clipping.
+    @State private var detailsHeight: CGFloat = 0
+
+    /// Share of the available height the prompt may use, so it never runs off-screen.
+    private static let maxHeightFraction: CGFloat = 0.92
+    /// At or below this many seconds the countdown switches to the urgent style.
+    private static let urgentCountdownSeconds = 15
+    /// Derived from `AgentIdentityResolver`: saved exact rules are only offered when the
+    /// invoking process could be verified (same user, stable parent, signature or file hash).
+    private static let persistentRulesUnavailableReason =
+        "Saved rules need a verified agent. SecretStore couldn't verify the process that made this request, so only one-time and 15-minute approvals are available."
 
     var body: some View {
-        VStack {
-            VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-                HStack(alignment: .center, spacing: Theme.Spacing.md) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
-                            .fill(Theme.primaryAccent.opacity(0.14))
-                        Image(systemName: "exclamationmark.shield.fill")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(Theme.primaryAccent)
-                    }
-                    .frame(width: 48, height: 48)
-
-                    Text("Approval required")
-                        .font(.title3.weight(.semibold))
-
-                    Spacer()
-
-                    countdownView
-                }
-
-                Text(prompt.targetKind.explanationText)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-
-                metadataCard
-
-                if let warningText = prompt.warningText {
-                    WarningLabel(text: warningText)
-                }
-                if prompt.signingStatus != .signed {
-                    WarningLabel(text: "Invoking process is \(signingLabel(prompt.signingStatus)).")
-                }
-
-                HStack(alignment: .center, spacing: Theme.Spacing.md) {
-                    HStack(spacing: Theme.Spacing.sm) {
-                        Button("Allow once") { model.decideApproval(.allowOnce) }
-                            .buttonStyle(.borderedProminent)
-                        Button("Allow 15 min") { model.decideApproval(.temporary15m) }
-                        Button(
-                            prompt.targetKind == .profile
-                                ? "Always allow exact request" : "Always allow exact operation"
-                        ) {
-                            isConfirmingPersistentApproval = true
-                        }
-                    }
-
-                    Spacer(minLength: Theme.Spacing.lg)
-
-                    HStack(spacing: Theme.Spacing.sm) {
-                        Button("Deny") { model.decideApproval(.denied) }
-                            .accessibilityLabel("Deny request")
-                        Button("Deny & pause 15 min", role: .destructive) {
-                            model.decideApproval(.denyAndPause)
-                        }
-                        .accessibilityLabel("Deny request and pause this agent for 15 minutes")
-                        .tint(Theme.statusDanger)
-                    }
-                }
-                .accessibilityElement(children: .contain)
-            }
-            .padding(Theme.Spacing.xl)
-            .background(
-                Theme.elevatedSurface,
-                in: RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
-                    .stroke(Theme.hairline, lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.08), radius: 24, y: 10)
-            .frame(maxWidth: 920)
+        GeometryReader { proxy in
+            card
+                .frame(maxWidth: 920)
+                .frame(maxHeight: proxy.size.height * Self.maxHeightFraction)
+                .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Approval prompt for \(prompt.agentDisplayName)")
         .accessibilityAddTraits(.isModal)
@@ -136,27 +81,225 @@ struct ApprovalPromptView: View {
         }
     }
 
+    /// Header and decision buttons stay pinned; only the details scroll when space runs out.
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding([.horizontal, .top], Theme.Spacing.xl)
+                .padding(.bottom, Theme.Spacing.lg)
+
+            Divider().overlay(Theme.hairline)
+
+            // `ViewThatFits` measures ideal (unwrapped) height, under-estimates wrapped text and
+            // clips the last details. Measure the real height and let the scroll view shrink to it.
+            ScrollView {
+                details
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        detailsHeight = $0
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: detailsHeight > 0 ? detailsHeight : nil)
+
+            Divider().overlay(Theme.hairline)
+
+            decisionArea
+                .padding([.horizontal, .bottom], Theme.Spacing.xl)
+                .padding(.top, Theme.Spacing.lg)
+        }
+        .background(
+            Theme.elevatedSurface,
+            in: RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
+                .stroke(Theme.hairline, lineWidth: 1)
+        )
+        .shadow(color: Theme.elevationShadow, radius: 24, y: 10)
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: Theme.Spacing.md) {
+            ZStack {
+                RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                    .fill(.quaternary)
+                Image(systemName: "exclamationmark.shield.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 48, height: 48)
+            .accessibilityHidden(true)
+
+            Text("Approval required")
+                .font(.title3.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: Theme.Spacing.md)
+
+            countdownView
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+            Text(prompt.targetKind.explanationText)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            metadataCard
+
+            if let warningText = prompt.warningText {
+                WarningLabel(text: warningText)
+            }
+            signingExplanation
+        }
+        .padding(.horizontal, Theme.Spacing.xl)
+        .padding(.vertical, Theme.Spacing.lg)
+    }
+
     private var metadataCard: some View {
         VStack(spacing: 0) {
-            PremiumFieldRow("Agent") { Text(prompt.agentDisplayName) }
+            PremiumFieldRow("Agent") {
+                Text(prompt.agentDisplayName)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             promptDivider
-            PremiumFieldRow("Executable") { Text(prompt.executablePath) }
+            PremiumFieldRow("Executable") {
+                if prompt.executablePath.isEmpty {
+                    Text("Unavailable")
+                        .foregroundStyle(.secondary)
+                } else {
+                    TechnicalText(prompt.executablePath)
+                }
+            }
             promptDivider
-            PremiumFieldRow("Signing status") { Text(signingLabel(prompt.signingStatus)) }
+            PremiumFieldRow("Signing status") { SigningBadge(status: prompt.signingStatus) }
             promptDivider
-            PremiumFieldRow("Purpose") { Text(prompt.purpose) }
+            PremiumFieldRow("Purpose") {
+                Text(prompt.purpose)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             promptDivider
-            PremiumFieldRow(prompt.targetLabel) { Text(prompt.targetDisplayName) }
+            PremiumFieldRow(prompt.targetLabel) {
+                Text(prompt.targetDisplayName)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             promptDivider
-            PremiumFieldRow(prompt.actionLabel) { Text(prompt.actionValue) }
+            PremiumFieldRow(prompt.actionLabel) { actionValueView }
             promptDivider
-            PremiumFieldRow(prompt.payloadByteLabel) { Text("\(prompt.payloadByteCount)") }
+            PremiumFieldRow(prompt.payloadByteLabel) {
+                Text("\(prompt.payloadByteCount)")
+                    .monospacedDigit()
+            }
             promptDivider
             PremiumFieldRow(prompt.payloadHashLabel) {
-                Text(prompt.payloadSHA256.map { String($0.prefix(12)) } ?? "none")
+                if let payloadSHA256 = prompt.payloadSHA256 {
+                    TechnicalText(payloadSHA256)
+                } else {
+                    Text("None")
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .premiumFieldGroup()
+    }
+
+    /// Method and URL, with the query string on its own line. Display only: the
+    /// prompt's stored `actionValue` is never altered.
+    @ViewBuilder private var actionValueView: some View {
+        let value = prompt.actionValue
+        if let queryStart = value.firstIndex(of: "?") {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                TechnicalText(String(value[..<queryStart]))
+                TechnicalText(String(value[queryStart...]))
+            }
+        } else {
+            TechnicalText(value)
+        }
+    }
+
+    @ViewBuilder private var signingExplanation: some View {
+        switch prompt.signingStatus {
+        case .signed:
+            EmptyView()
+        case .unsigned:
+            WarningLabel(
+                text:
+                    "The invoking process is unsigned. SecretStore can only identify it by its file hash. Approve only if you recognize this executable.",
+                tone: .danger)
+        case .changed:
+            WarningLabel(
+                text:
+                    "The invoking process's signature changed since SecretStore last saw it. Approve only if you expected this change.",
+                tone: .danger)
+        case .unknown:
+            WarningLabel(
+                text:
+                    "SecretStore couldn't verify the invoking process. Approve only if you expected this request.",
+                tone: .warning)
+        }
+    }
+
+    private var decisionArea: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: Theme.Spacing.md) {
+                    allowButtons
+                    Spacer(minLength: Theme.Spacing.lg)
+                    denyButtons
+                }
+                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                    allowButtons
+                    denyButtons
+                }
+            }
+
+            if !prompt.persistentRulesAllowed {
+                Label(Self.persistentRulesUnavailableReason, systemImage: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var allowButtons: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            Button("Allow once") { model.decideApproval(.allowOnce) }
+                .buttonStyle(.borderedProminent)
+            Button("Allow 15 min") { model.decideApproval(.temporary15m) }
+            Button(
+                prompt.targetKind == .profile
+                    ? "Always allow exact request" : "Always allow exact operation"
+            ) {
+                isConfirmingPersistentApproval = true
+            }
+            .disabled(!prompt.persistentRulesAllowed)
+            .help(prompt.persistentRulesAllowed ? "" : Self.persistentRulesUnavailableReason)
+            .accessibilityHint(
+                prompt.persistentRulesAllowed ? "" : Self.persistentRulesUnavailableReason)
+        }
+        .fixedSize()
+    }
+
+    private var denyButtons: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            Button("Deny") { model.decideApproval(.denied) }
+                .accessibilityLabel("Deny request")
+            Button("Deny & pause 15 min", role: .destructive) {
+                model.decideApproval(.denyAndPause)
+            }
+            .accessibilityLabel("Deny request and pause this agent for 15 minutes")
+            .tint(Theme.statusDanger)
+        }
+        .fixedSize()
     }
 
     private var promptDivider: some View {
@@ -173,18 +316,14 @@ struct ApprovalPromptView: View {
                     Int(
                         AgentSecretsConstants.approvalTimeoutSeconds
                             - context.date.timeIntervalSince(shownAt)))
-                Label(
-                    "Expires in \(remaining / 60):\(String(format: "%02d", remaining % 60))",
-                    systemImage: "clock"
+                let time = "\(remaining / 60):\(String(format: "%02d", remaining % 60))"
+                let isUrgent = remaining <= Self.urgentCountdownSeconds
+                StatusPill(
+                    isUrgent ? "Expiring in \(time)" : "Expires in \(time)",
+                    tone: isUrgent ? .danger : .neutral,
+                    systemImage: isUrgent ? "clock.badge.exclamationmark" : "clock"
                 )
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(remaining <= 15 ? Theme.statusDanger : Theme.primaryAccent)
-                .padding(.horizontal, Theme.Spacing.sm)
-                .padding(.vertical, Theme.Spacing.xs)
-                .background(
-                    (remaining <= 15 ? Theme.statusDanger : Theme.primaryAccent).opacity(0.14),
-                    in: Capsule()
-                )
+                .monospacedDigit()
                 .accessibilityLabel("Approval expires in \(remaining) seconds")
             }
         }

@@ -11,6 +11,9 @@ public struct ApprovalPrompt: Identifiable, Sendable, Equatable {
     public var agentDisplayName: String
     public var executablePath: String
     public var signingStatus: SigningStatus
+    /// Server-derived eligibility for "Always allow exact" rules; mirrors the
+    /// invoking identity's `persistentRulesAllowed` that `ExactRules` enforces.
+    public var persistentRulesAllowed: Bool
     public var purpose: String
     public var targetKind: ApprovalPromptTargetKind
     public var targetID: String
@@ -30,6 +33,7 @@ public struct ApprovalPrompt: Identifiable, Sendable, Equatable {
         agentDisplayName: String,
         executablePath: String,
         signingStatus: SigningStatus,
+        persistentRulesAllowed: Bool,
         purpose: String,
         targetKind: ApprovalPromptTargetKind,
         targetID: String,
@@ -48,6 +52,7 @@ public struct ApprovalPrompt: Identifiable, Sendable, Equatable {
         self.agentDisplayName = agentDisplayName
         self.executablePath = executablePath
         self.signingStatus = signingStatus
+        self.persistentRulesAllowed = persistentRulesAllowed
         self.purpose = purpose
         self.targetKind = targetKind
         self.targetID = targetID
@@ -91,6 +96,7 @@ public actor ApprovalPromptQueue {
             agentDisplayName: request.agent.displayName,
             executablePath: request.agent.executablePath,
             signingStatus: request.agent.signingStatus,
+            persistentRulesAllowed: request.persistentRulesAllowed,
             purpose: request.purpose,
             targetKind: .profile,
             targetID: request.profile.id,
@@ -125,6 +131,7 @@ public actor ApprovalPromptQueue {
             agentDisplayName: request.agent.displayName,
             executablePath: request.agent.executablePath,
             signingStatus: request.agent.signingStatus,
+            persistentRulesAllowed: request.persistentRulesAllowed,
             purpose: request.purpose,
             targetKind: .secureFile,
             targetID: request.file.id,

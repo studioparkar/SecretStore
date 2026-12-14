@@ -1,19 +1,69 @@
 import AgentSecretsCore
 import SwiftUI
 
+/// Semantic tone for status pills. Green/orange/red are reserved for state;
+/// blue is interaction only and is not a status tone.
+enum StatusTone {
+    case ok, warning, danger, neutral
+
+    var color: Color {
+        switch self {
+        case .ok: Theme.statusOK
+        case .warning: Theme.statusWarning
+        case .danger: Theme.statusDanger
+        case .neutral: .secondary
+        }
+    }
+
+    var defaultSymbol: String {
+        switch self {
+        case .ok: "checkmark.circle.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .danger: "xmark.octagon.fill"
+        case .neutral: "minus.circle.fill"
+        }
+    }
+}
+
+/// The one status pill used everywhere: icon + text, so state never relies on color alone.
+struct StatusPill: View {
+    let label: String
+    let tone: StatusTone
+    let systemImage: String
+
+    init(_ label: String, tone: StatusTone, systemImage: String? = nil) {
+        self.label = label
+        self.tone = tone
+        self.systemImage = systemImage ?? tone.defaultSymbol
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .imageScale(.small)
+            Text(label)
+                .lineLimit(1)
+        }
+        .fixedSize()
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, Theme.Spacing.sm)
+        .padding(.vertical, 3)
+        .background(tone.color.opacity(0.14), in: Capsule())
+        .overlay(Capsule().strokeBorder(tone.color.opacity(0.28), lineWidth: 0.5))
+        .foregroundStyle(tone.color)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
 struct StatusBadge: View {
     let status: ProfileStatus
 
     var body: some View {
-        Text(status.rawValue.capitalized)
-            .statusCapsule(color)
-    }
-
-    private var color: Color {
         switch status {
-        case .active: Theme.statusOK
-        case .disabled: Theme.statusWarning
-        case .deleted: Theme.statusDanger
+        case .active: StatusPill("Active", tone: .ok, systemImage: "checkmark.circle.fill")
+        case .disabled: StatusPill("Disabled", tone: .warning, systemImage: "pause.circle.fill")
+        case .deleted: StatusPill("Deleted", tone: .danger, systemImage: "trash.fill")
         }
     }
 }
@@ -22,15 +72,11 @@ struct DecisionBadge: View {
     let decision: Decision
 
     var body: some View {
-        Text(decision.rawValue.capitalized)
-            .statusCapsule(color)
-    }
-
-    private var color: Color {
         switch decision {
-        case .allowed: Theme.statusOK
-        case .denied: Theme.statusWarning
-        case .blocked, .failed: Theme.statusDanger
+        case .allowed: StatusPill("Allowed", tone: .ok, systemImage: "checkmark.circle.fill")
+        case .denied: StatusPill("Denied", tone: .warning, systemImage: "hand.raised.fill")
+        case .blocked: StatusPill("Blocked", tone: .danger, systemImage: "nosign")
+        case .failed: StatusPill("Failed", tone: .danger, systemImage: "xmark.octagon.fill")
         }
     }
 }
@@ -39,26 +85,29 @@ struct SigningBadge: View {
     let status: SigningStatus
 
     var body: some View {
-        Text(signingLabel(status))
-            .statusCapsule(color)
-    }
-
-    private var color: Color {
         switch status {
-        case .signed: Theme.statusOK
-        case .unsigned, .changed: Theme.statusDanger
-        case .unknown: Theme.statusWarning
+        case .signed:
+            StatusPill("Signed", tone: .ok, systemImage: "checkmark.seal.fill")
+        case .unsigned:
+            StatusPill("Unsigned", tone: .danger, systemImage: "xmark.seal.fill")
+        case .changed:
+            StatusPill(
+                "Signature changed", tone: .danger, systemImage: "exclamationmark.triangle.fill")
+        case .unknown:
+            StatusPill("Signature unknown", tone: .warning, systemImage: "questionmark.circle.fill")
         }
     }
 }
 
 struct WarningLabel: View {
     let text: String
+    var tone: StatusTone = .warning
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .foregroundStyle(.orange)
+        Label(text, systemImage: tone.defaultSymbol)
+            .foregroundStyle(tone.color)
             .font(.callout.bold())
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel("Warning: \(text)")
     }
 }
@@ -120,24 +169,4 @@ func rotationStatusText(
         }
         return "Rotation reminder snoozed"
     }
-}
-
-func statusText(_ receipt: Receipt) -> String {
-    if let status = receipt.resultStatus { return "HTTP \(status)" }
-    if let errorCode = receipt.errorCode { return errorCode.rawValue }
-    return "No status"
-}
-
-func requesterText(_ receipt: Receipt) -> String {
-    let agent = receipt.agentDisplayNameSnapshot ?? "unknown agent"
-    if let harnessName = receipt.harnessName, let sessionID = receipt.harnessSessionID {
-        return "\(agent) via \(harnessName) session \(sessionID)"
-    }
-    if let harnessName = receipt.harnessName {
-        return "\(agent) via \(harnessName)"
-    }
-    if let sessionID = receipt.harnessSessionID {
-        return "\(agent) session \(sessionID)"
-    }
-    return agent
 }

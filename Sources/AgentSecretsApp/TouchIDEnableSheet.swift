@@ -16,12 +16,13 @@ struct TouchIDEnableSheet: View {
                 .font(.title3.bold())
             Text("Enter your vault password once to enable Touch ID.")
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             SecureField("Vault password", text: passphraseBinding)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(model.confirmEnableTouchID)
             if let error = model.touchIDError {
                 Text(error)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.statusDanger)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
             }

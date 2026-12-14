@@ -56,6 +56,7 @@ extension AgentSecretsCoreChecks {
         try expect(firstPrompt.payloadByteLabel == "Body bytes" && firstPrompt.payloadHashLabel == "Body SHA-256", "Approval prompt did not project profile payload labels")
         try expect(firstPrompt.payloadByteCount == 2 && firstPrompt.payloadSHA256 == Digest.sha256Hex(Data("{}".utf8)), "Approval prompt did not project body facts")
         try expect(firstPrompt.warningText != nil, "Destructive approval prompt should carry a warning")
+        try expect(firstPrompt.persistentRulesAllowed, "Approval prompt for a verified agent should offer saved exact rules")
         await queue.decide(.allowOnce)
         let firstOutcome = try await firstTask.value
         try expect(firstOutcome == .allowOnce, "Allow-once button did not map to allow-once outcome")
@@ -73,9 +74,31 @@ extension AgentSecretsCoreChecks {
         try expect(securePrompt.actionLabel == "Operation" && securePrompt.actionValue == "Public fingerprint", "Secure-file prompt did not project operation summary")
         try expect(securePrompt.payloadByteLabel == "Input bytes" && securePrompt.payloadHashLabel == "Input SHA-256", "Secure-file prompt did not project input labels")
         try expect(securePrompt.payloadByteCount == 0 && securePrompt.payloadSHA256 == nil, "Secure-file prompt did not project input facts")
+        try expect(securePrompt.persistentRulesAllowed, "Secure-file prompt for a verified agent should offer saved exact rules")
         await secureQueue.decide(.allowOnce)
         let secureOutcome = try await secureTask.value
         try expect(secureOutcome == .allowOnce, "Secure-file prompt decision did not resume continuation")
+
+        let unverifiedAgent = AgentProfile(id: "agt_prompt_unverified", displayName: "unknown agent", executablePath: "", signingStatus: .unknown, bundleIdentifier: nil, teamIdentifier: nil, cdhash: nil, executableSHA256: nil, fingerprintHash: "fingerprint_prompt_unverified", firstSeenAt: now, lastSeenAt: now)
+        let unverifiedDescriptor = ExactRequestDescriptor(agentFingerprintHash: unverifiedAgent.fingerprintHash, profile: profile, request: BrokerCallRequest(profile: profile.id, purpose: "Unverified approval", method: .GET, path: "/v1/items"), body: nil)
+        let unverifiedRequest = ApprovalRequest(agent: unverifiedAgent, profile: profile, purpose: "Unverified approval", descriptor: unverifiedDescriptor, destructive: false, persistentRulesAllowed: false, bodyByteCount: 0)
+        let unverifiedDisplay = ApprovalPromptDisplayRecorder()
+        let unverifiedQueue = ApprovalPromptQueue(timeoutSeconds: 30)
+        let unverifiedTask = Task { try await unverifiedQueue.requestApproval(unverifiedRequest, present: { prompt in await unverifiedDisplay.record(prompt) }) }
+        try await waitForApprovalPromptCount(unverifiedDisplay, atLeast: 1)
+        let unverifiedPrompt = try await unverifiedDisplay.requireLastPrompt()
+        try expect(!unverifiedPrompt.persistentRulesAllowed, "Approval prompt for an unverified agent must not offer saved exact rules")
+        await unverifiedQueue.decide(.denied)
+        _ = try await unverifiedTask.value
+
+        let unverifiedSecureDescriptor = SecureFileOperationDescriptor(agentFingerprintHash: unverifiedAgent.fingerprintHash, secretFileID: secureFile.id, materialType: secureFile.materialType, operationType: .publicFingerprint, method: nil, baseHost: nil, exactPath: nil, requestHeaders: [:], requestBodySHA256: nil, fileVersion: secureFile.version)
+        let unverifiedSecureRequest = SecureFileApprovalRequest(agent: unverifiedAgent, file: secureFile, purpose: "Unverified fingerprint", descriptor: unverifiedSecureDescriptor, destructive: false, persistentRulesAllowed: false, approvalFacts: SecureFileOperationApprovalFacts(destructive: false, operationLabel: "Public fingerprint"), bodyByteCount: 0)
+        let unverifiedSecureTask = Task { try await unverifiedQueue.requestSecureFileApproval(unverifiedSecureRequest, present: { prompt in await unverifiedDisplay.record(prompt) }) }
+        try await waitForApprovalPromptCount(unverifiedDisplay, atLeast: 2)
+        let unverifiedSecurePrompt = try await unverifiedDisplay.requireLastPrompt()
+        try expect(unverifiedSecurePrompt.purpose == "Unverified fingerprint" && !unverifiedSecurePrompt.persistentRulesAllowed, "Secure-file prompt for an unverified agent must not offer saved exact rules")
+        await unverifiedQueue.decide(.denied)
+        _ = try await unverifiedSecureTask.value
 
         for (button, outcome) in [(ApprovalType.denied, ApprovalOutcome.deny), (.temporary15m, .temporary15m), (.persistentExact, .persistentExact), (.denyAndPause, .denyAndPause)] {
             let expectedPromptCount = await display.nonNilPromptCount() + 1

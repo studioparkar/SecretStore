@@ -18,14 +18,14 @@ struct LockedView: View {
             VStack(spacing: 24) {
                 ZStack {
                     RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
-                        .fill(Theme.primaryAccent.opacity(0.14))
+                        .fill(Theme.insetSurface)
                         .frame(width: 88, height: 88)
                     RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
-                        .stroke(Theme.primaryAccent.opacity(0.24), lineWidth: 1)
+                        .stroke(Theme.hairline, lineWidth: 1)
                         .frame(width: 88, height: 88)
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 42, weight: .semibold))
-                        .foregroundStyle(Theme.primaryAccent)
+                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
 
@@ -69,7 +69,8 @@ struct LockedView: View {
                     if let unlockError = model.unlockError {
                         Label(unlockError, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.statusDanger)
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel("Failed attempt delay message: \(unlockError)")
                     } else {
                         Label(
@@ -80,6 +81,7 @@ struct LockedView: View {
                         )
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(Theme.Spacing.lg)
@@ -91,26 +93,11 @@ struct LockedView: View {
                     RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
                         .stroke(Theme.hairline, lineWidth: 1)
                 }
-                .frame(width: 430)
+                .frame(maxWidth: 430)
 
-                HStack(spacing: 12) {
-                    Button(
-                        model.requiresPassphraseSetup ? "Set Up Vault" : "Unlock",
-                        action: handlePrimaryAction
-                    )
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityLabel(
-                        model.requiresPassphraseSetup
-                            ? "Set up vault password" : "Unlock vault")
-                    if model.settings.touchIDAvailable && model.settings.touchIDEnabled {
-                        Button("Use Touch ID") { model.unlockWithTouchID() }
-                            .accessibilityLabel("Unlock with Touch ID")
-                    }
-
-                    Button("Quit") { NSApplication.shared.terminate(nil) }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityLabel("Quit SecretStore")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { lockButtons }
+                    VStack(spacing: 8) { lockButtons }
                 }
 
                 if model.requiresPassphraseSetup {
@@ -135,7 +122,10 @@ struct LockedView: View {
                 if let launchError = model.runtime.launchError {
                     Text("Launch setup failed: \(launchError)")
                         .font(.callout)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Theme.statusDanger)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 560)
                 }
             }
@@ -148,7 +138,7 @@ struct LockedView: View {
                 RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
                     .stroke(Theme.hairline, lineWidth: 1)
             }
-            .shadow(color: .black.opacity(0.05), radius: 24, y: 10)
+            .shadow(color: Theme.elevationShadow, radius: 24, y: 10)
             .frame(maxWidth: 660)
         }
         .padding(.horizontal, 48)
@@ -186,6 +176,27 @@ struct LockedView: View {
         .sheet(isPresented: $isPrivacyPolicyPresented) {
             PrivacyPolicyView()
         }
+    }
+
+    @ViewBuilder
+    private var lockButtons: some View {
+        Button(
+            model.requiresPassphraseSetup ? "Set Up Vault" : "Unlock",
+            action: handlePrimaryAction
+        )
+        .buttonStyle(.borderedProminent)
+        .keyboardShortcut(.defaultAction)
+        .accessibilityLabel(
+            model.requiresPassphraseSetup
+                ? "Set up vault password" : "Unlock vault")
+        if model.settings.touchIDAvailable && model.settings.touchIDEnabled {
+            Button("Use Touch ID") { model.unlockWithTouchID() }
+                .accessibilityLabel("Unlock with Touch ID")
+        }
+
+        Button("Quit") { NSApplication.shared.terminate(nil) }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("Quit SecretStore")
     }
 
     @ViewBuilder

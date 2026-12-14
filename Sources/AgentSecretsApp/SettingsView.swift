@@ -102,12 +102,9 @@ struct SettingsView: View {
                                     "Vault relocks after this much idle time while the app stays open."
                             )
                             Divider().overlay(Theme.hairline)
-                            PremiumFieldRow("Enable Touch ID") {
-                                Toggle("Enable Touch ID", isOn: touchIDBinding)
-                                    .labelsHidden()
-                                    .disabled(!model.settings.touchIDAvailable)
-                                    .accessibilityLabel("Enable Touch ID")
-                            }
+                            SettingsToggleRow(
+                                "Enable Touch ID", isOn: touchIDBinding,
+                                isDisabled: !model.settings.touchIDAvailable)
                             SettingsHintView(
                                 text:
                                     "Use Touch ID to unlock the vault on this Mac. Requires your password once to turn on."
@@ -117,27 +114,16 @@ struct SettingsView: View {
 
                     PremiumSection("While locked") {
                         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-                            PremiumFieldRow("Allow profile discovery while locked") {
-                                Toggle(
-                                    "Allow profile discovery while locked",
-                                    isOn: allowDiscoveryBinding
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel("Allow profile discovery while locked")
-                            }
+                            SettingsToggleRow(
+                                "Allow profile discovery while locked", isOn: allowDiscoveryBinding)
                             SettingsHintView(
                                 text:
                                     "Lets agents list profile names while the vault stays locked. Tokens and secure files remain inaccessible."
                             )
                             Divider().overlay(Theme.hairline)
-                            PremiumFieldRow("Notify when agents hit locked vault") {
-                                Toggle(
-                                    "Notify when agents hit locked vault",
-                                    isOn: notifyOnLockedVaultAttemptBinding
-                                )
-                                .labelsHidden()
-                                .accessibilityLabel("Notify when agents hit locked vault")
-                            }
+                            SettingsToggleRow(
+                                "Notify when agents hit locked vault",
+                                isOn: notifyOnLockedVaultAttemptBinding)
                             SettingsHintView(
                                 text:
                                     "Shows a local unlock notification for locked brokered attempts. The app only comes forward when you click the notification."
@@ -150,12 +136,10 @@ struct SettingsView: View {
                             if shouldShowPauseAccessTip {
                                 TipView(pauseAccessTip)
                             }
-                            PremiumFieldRow("Global pause") {
-                                Toggle("Global pause", isOn: globalPauseBinding)
-                                    .labelsHidden()
-                                    .disabled(isUpdatingGlobalPause)
-                                    .accessibilityLabel("Global pause toggle")
-                            }
+                            SettingsToggleRow(
+                                "Global pause", isOn: globalPauseBinding,
+                                isDisabled: isUpdatingGlobalPause,
+                                accessibilityLabel: "Global pause toggle")
                             SettingsHintView(
                                 text:
                                     "Immediately blocks new agent calls and saved-rule reuse until you resume access."
@@ -222,6 +206,41 @@ struct SettingsView: View {
                     .environmentObject(model)
             }
             .navigationTitle("Settings")
+        }
+    }
+}
+
+/// A settings switch whose title wraps onto more lines instead of clipping, with the
+/// switch pinned to the trailing edge.
+private struct SettingsToggleRow: View {
+    let title: String
+    let isOn: Binding<Bool>
+    let isDisabled: Bool
+    let accessibilityLabel: String
+
+    init(
+        _ title: String, isOn: Binding<Bool>, isDisabled: Bool = false,
+        accessibilityLabel: String? = nil
+    ) {
+        self.title = title
+        self.isOn = isOn
+        self.isDisabled = isDisabled
+        self.accessibilityLabel = accessibilityLabel ?? title
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Theme.Spacing.md) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .disabled(isDisabled)
+                .accessibilityLabel(accessibilityLabel)
         }
     }
 }

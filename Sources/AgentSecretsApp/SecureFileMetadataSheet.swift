@@ -34,7 +34,8 @@ struct SecureFileMetadataSheet: View {
             if let validationMessage {
                 Text(validationMessage)
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.statusDanger)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack {
