@@ -54,14 +54,14 @@ Use the exact CLI path shown in **Settings → CLI & Agent Skill**. For the Mac 
 
 ## Get SecretStore
 
-- **Mac App Store.** The signed SecretStore app on the Mac App Store is the paid, supported product. It includes the signed CLI inside the app.
+- **Mac App Store (coming soon).** The signed SecretStore app on the Mac App Store will be the paid, supported product, with the signed CLI inside the app. Join the waitlist at <https://studioparkar.github.io/SecretStore/>.
 - **Build from source.** See [BUILDING.md](BUILDING.md). A self-built copy is for review and testing. It is not the App Store product, and it starts with its own empty vault.
 
 SecretStore requires macOS 26 or later.
 
 ## Documentation
 
-The docs live in [`docs/`](docs/) and are also published with GitHub Pages at <https://studioparkar.github.io/SecretStore/>.
+The docs live in [`docs/`](docs/) and are also published with GitHub Pages at <https://studioparkar.github.io/SecretStore/docs/>.
 
 - [Overview](docs/index.html)
 - [Getting started](docs/getting-started.html)

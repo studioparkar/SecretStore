@@ -1,0 +1,69 @@
+name: Pages
+
+# Publishes the landing site (site/) at the Pages root and the documentation (docs/) under /docs/.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site/docs
+          cp -R site/. _site/
+          # Markdown in docs/ is internal engineering notes; the published docs are the HTML pages.
+          rsync -a --exclude '*.md' docs/ _site/docs/
+          # Keep the pre-landing privacy policy URL working (it may be referenced by store metadata).
+          if [ ! -e _site/privacy-policy.html ]; then
+            cat > _site/privacy-policy.html <<'HTML'
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>Privacy policy moved</title>
+          <link rel="canonical" href="docs/privacy-policy.html">
+          <meta http-equiv="refresh" content="0; url=docs/privacy-policy.html">
+          <p>The privacy policy is at <a href="docs/privacy-policy.html">docs/privacy-policy.html</a>.</p>
+          HTML
+          fi
+          test -f _site/index.html
+          test -f _site/docs/index.html
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
