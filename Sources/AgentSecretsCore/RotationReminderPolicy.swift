@@ -1,5 +1,28 @@
 import Foundation
 
+/// A credential considered for an overdue-rotation notification, keyed by a stable identifier.
+public struct RotationReminderCandidate: Sendable, Equatable {
+    public var key: String
+    public var state: RotationReminderState
+
+    public init(key: String, state: RotationReminderState) {
+        self.key = key
+        self.state = state
+    }
+}
+
+/// What to do with overdue-rotation notifications at one point in time.
+public struct RotationOverdueNotificationPlan: Sendable, Equatable {
+    /// Keys to notify now, in candidate order.
+    public var notify: [String]
+    /// Keys that are no longer overdue (rotated, snoozed, reminders off, or deleted);
+    /// their delivered notifications should be withdrawn.
+    public var withdraw: [String]
+    /// Last-notified times for credentials that are still overdue. The caller records
+    /// `now` for each key in `notify` once that notification is actually posted.
+    public var log: [String: Date]
+}
+
 public enum RotationReminderState: String, Codable, Sendable, Equatable, CaseIterable {
     case off
     case ok
@@ -26,6 +49,8 @@ public enum RotationReminderPolicy {
     public static let defaultIntervalDays: Int = 90
     public static let warningWindowDays: Int = 14
     public static let snoozeDays: Int = 7
+    /// An overdue credential is notified when it becomes overdue, then again at most this often.
+    public static let overdueNotificationRepeatDays: Int = 7
 
     private static let secondsPerDay: TimeInterval = 24 * 60 * 60
 
@@ -86,5 +111,30 @@ public enum RotationReminderPolicy {
         if value == "off" { return nil }
         guard let days = Int(value), allowedIntervalDays.contains(days) else { return defaultIntervalDays }
         return days
+    }
+
+    /// Decides which overdue credentials to notify about. Only `.due` credentials notify: the first
+    /// time they are seen overdue, then every `overdueNotificationRepeatDays` while they stay overdue.
+    /// Any other state drops the credential from the log, so the next overdue cycle notifies at once.
+    public static func overdueNotificationPlan(
+        candidates: [RotationReminderCandidate], log: [String: Date], now: Date
+    ) -> RotationOverdueNotificationPlan {
+        let repeatInterval = TimeInterval(overdueNotificationRepeatDays) * secondsPerDay
+        let dueKeys = Set(candidates.filter { $0.state == .due }.map(\.key))
+        var retained = log.filter { dueKeys.contains($0.key) }
+        let withdraw = log.keys.filter { !dueKeys.contains($0) }.sorted()
+        var notify: [String] = []
+        for candidate in candidates where candidate.state == .due && !notify.contains(candidate.key) {
+            guard let lastNotifiedAt = retained[candidate.key] else {
+                notify.append(candidate.key)
+                continue
+            }
+            // A clock moved backwards leaves a future timestamp; treat it as stale.
+            if lastNotifiedAt > now || now.timeIntervalSince(lastNotifiedAt) >= repeatInterval {
+                notify.append(candidate.key)
+            }
+        }
+        for key in notify { retained[key] = nil }
+        return RotationOverdueNotificationPlan(notify: notify, withdraw: withdraw, log: retained)
     }
 }

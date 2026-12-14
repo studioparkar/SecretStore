@@ -3,48 +3,26 @@ import AgentSecretsCore
 import Foundation
 import UserNotifications
 
-private final class LockedVaultAttemptNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
-    var openVaultHandler: (@Sendable () async -> Void)?
-
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.notification.request.content.categoryIdentifier == LockedVaultAttemptNotifier.categoryIdentifier else { return }
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier || response.actionIdentifier == LockedVaultAttemptNotifier.openActionIdentifier else {
-            return
-        }
-        await openVaultHandler?()
-    }
-
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        guard notification.request.content.categoryIdentifier == LockedVaultAttemptNotifier.categoryIdentifier else {
-            return []
-        }
-        let isActive = await MainActor.run { NSApplication.shared.isActive }
-        return isActive ? [] : [.banner, .sound]
-    }
-}
-
 actor LockedVaultAttemptNotifier {
     static let categoryIdentifier = "com.agentsecrets.locked-vault-attempt"
     static let openActionIdentifier = "OPEN_VAULT"
 
     private let center: UNUserNotificationCenter
-    private let delegate: LockedVaultAttemptNotificationDelegate
+    private let router: LocalNotificationRouter
     private let cooldown: TimeInterval
-    private var didConfigure = false
     private var lastNotificationAtByKey: [String: Date] = [:]
 
     init(
         center: UNUserNotificationCenter = .current(),
+        router: LocalNotificationRouter = .shared,
         cooldown: TimeInterval = 90
     ) {
         self.center = center
-        self.delegate = LockedVaultAttemptNotificationDelegate()
+        self.router = router
         self.cooldown = cooldown
     }
 
     func configure(openVaultHandler: @escaping @Sendable () async -> Void) {
-        delegate.openVaultHandler = openVaultHandler
-        guard !didConfigure else { return }
         let openAction = UNNotificationAction(
             identifier: Self.openActionIdentifier,
             title: "Open SecretStore",
@@ -55,13 +33,16 @@ actor LockedVaultAttemptNotifier {
             actions: [openAction],
             intentIdentifiers: []
         )
-        center.setNotificationCategories([category])
-        center.delegate = delegate
-        didConfigure = true
+        router.register(category, on: center) { actionIdentifier, _ in
+            guard actionIdentifier == UNNotificationDefaultActionIdentifier || actionIdentifier == Self.openActionIdentifier else {
+                return
+            }
+            await openVaultHandler()
+        }
     }
 
     func notify(_ attempt: LockedVaultAttempt) async {
-        guard await notificationsAuthorized() else { return }
+        guard await LocalNotificationRouter.isAuthorized(center) else { return }
 
         let key = rateLimitKey(for: attempt)
         let now = Date.now
@@ -89,23 +70,6 @@ actor LockedVaultAttemptNotifier {
         }
     }
 
-    private func notificationsAuthorized() async -> Bool {
-        let settings = await center.notificationSettings()
-        switch settings.authorizationStatus {
-        case .authorized, .provisional, .ephemeral:
-            return true
-        case .notDetermined:
-            do {
-                return try await center.requestAuthorization(options: [.alert, .sound])
-            } catch {
-                return false
-            }
-        case .denied:
-            return false
-        @unknown default:
-            return false
-        }
-    }
 
     private func rateLimitKey(for attempt: LockedVaultAttempt) -> String {
         switch attempt.target {

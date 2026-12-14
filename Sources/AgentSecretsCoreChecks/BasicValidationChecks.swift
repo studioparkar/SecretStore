@@ -175,6 +175,44 @@ extension AgentSecretsCoreChecks {
         try expect(
             RotationReminderPolicy.defaultIntervalDays(fromStoredValue: "17") == 90,
             "Invalid rotation setting should fall back to 90")
+
+        // Overdue-rotation notifications: notify when first overdue, then every 7 days.
+        let day: TimeInterval = 24 * 60 * 60
+        let overdue = RotationReminderCandidate(key: "profile:a", state: .due)
+        let firstPlan = RotationReminderPolicy.overdueNotificationPlan(
+            candidates: [overdue], log: [:], now: now)
+        try expect(
+            firstPlan.notify == ["profile:a"] && firstPlan.withdraw.isEmpty,
+            "A newly overdue credential should notify immediately")
+        let recentPlan = RotationReminderPolicy.overdueNotificationPlan(
+            candidates: [overdue], log: ["profile:a": now.addingTimeInterval(-2 * day)], now: now)
+        try expect(
+            recentPlan.notify.isEmpty && recentPlan.log["profile:a"] != nil,
+            "An overdue credential notified 2 days ago should wait and stay in the log")
+        let repeatPlan = RotationReminderPolicy.overdueNotificationPlan(
+            candidates: [overdue], log: ["profile:a": now.addingTimeInterval(-7 * day)], now: now)
+        try expect(
+            repeatPlan.notify == ["profile:a"],
+            "An overdue credential should notify again after 7 days")
+        let futurePlan = RotationReminderPolicy.overdueNotificationPlan(
+            candidates: [overdue], log: ["profile:a": now.addingTimeInterval(3 * day)], now: now)
+        try expect(
+            futurePlan.notify == ["profile:a"],
+            "A future last-notified time (clock moved back) should not suppress notifications")
+        for state in [RotationReminderState.off, .ok, .upcoming, .snoozed] {
+            let resolvedPlan = RotationReminderPolicy.overdueNotificationPlan(
+                candidates: [RotationReminderCandidate(key: "profile:a", state: state)],
+                log: ["profile:a": now.addingTimeInterval(-1 * day)], now: now)
+            try expect(
+                resolvedPlan.notify.isEmpty && resolvedPlan.withdraw == ["profile:a"]
+                    && resolvedPlan.log.isEmpty,
+                "A credential that is \(state.rawValue) should be withdrawn and dropped from the log")
+        }
+        let deletedPlan = RotationReminderPolicy.overdueNotificationPlan(
+            candidates: [], log: ["secureFile:b": now.addingTimeInterval(-1 * day)], now: now)
+        try expect(
+            deletedPlan.withdraw == ["secureFile:b"] && deletedPlan.log.isEmpty,
+            "A deleted credential should be withdrawn and dropped from the log")
     }
 
 }

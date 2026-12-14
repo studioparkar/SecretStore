@@ -116,6 +116,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     var touchIDAvailable = false
     var allowProfileDiscoveryWhileLocked = false
     var notifyOnLockedVaultAttempt = true
+    var notifyOnRotationOverdue = true
     var receiptRetentionDays = 90
     var receiptMaxRows = 10_000
     var defaultRotationIntervalDays: Int? = RotationReminderPolicy.defaultIntervalDays
@@ -190,9 +191,11 @@ final class AppModel: ObservableObject, @unchecked Sendable {
   private let httpClient = HTTPBrokerClient()
   private let approvalPromptQueue = ApprovalPromptQueue()
   private let lockedVaultAttemptNotifier = LockedVaultAttemptNotifier()
+  private let rotationOverdueNotifier = RotationOverdueNotifier()
   private var vaultActions: VaultActions?
   private var ipcServer: IPCServer?
   private var retentionPurgeTask: Task<Void, Never>?
+  private var rotationNotificationTask: Task<Void, Never>?
   @Published var touchIDEnablePromptPresented = false
   @Published var touchIDPassphrase = ""
   @Published var touchIDError: String?
@@ -337,6 +340,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         (try await store.setting(key: "allow_profile_discovery_while_locked")) == "true"
       settings.notifyOnLockedVaultAttempt =
         ((try await store.setting(key: "notify_on_locked_vault_attempt")) ?? "true") != "false"
+      settings.notifyOnRotationOverdue =
+        ((try await store.setting(key: "notify_on_rotation_overdue")) ?? "true") != "false"
       isPaused = (try await store.setting(key: "global_paused")) == "true"
       let lockState = await appLock.state()
       settings.touchIDEnabled = lockState.touchIDEnabled
@@ -366,6 +371,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
           self?.isLocked = isLocked
         })
       scheduleRetentionPurge()
+      await configureRotationOverdueNotifications(store: store)
+      scheduleRotationOverdueChecks()
     } catch AppLockError.passphraseNotConfigured {
       unlockError =
         "The password record for this vault is missing. Restore access to its Keychain before unlocking."
@@ -598,6 +605,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
         (try await metadata.setting(key: "allow_profile_discovery_while_locked")) == "true"
       settings.notifyOnLockedVaultAttempt =
         ((try await metadata.setting(key: "notify_on_locked_vault_attempt")) ?? "true") != "false"
+      settings.notifyOnRotationOverdue =
+        ((try await metadata.setting(key: "notify_on_rotation_overdue")) ?? "true") != "false"
       await appLock.setIdleTimeout(minutes: lockTimeoutMinutes)
     } catch {
       runtime.launchError = "Could not reload settings: \(displayMessage(for: error))"
@@ -1163,7 +1172,8 @@ final class AppModel: ObservableObject, @unchecked Sendable {
   }
   func updateSettings(
     lockTimeout: Int? = nil, allowDiscovery: Bool? = nil,
-    notifyOnLockedVaultAttempt: Bool? = nil, retentionDays: Int? = nil, maxRows: Int? = nil
+    notifyOnLockedVaultAttempt: Bool? = nil, notifyOnRotationOverdue: Bool? = nil,
+    retentionDays: Int? = nil, maxRows: Int? = nil
   ) {
     let previousSettings = settings
     if let lockTimeout, [5, 10, 30, 60].contains(lockTimeout) {
@@ -1172,6 +1182,9 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     if let allowDiscovery { settings.allowProfileDiscoveryWhileLocked = allowDiscovery }
     if let notifyOnLockedVaultAttempt {
       settings.notifyOnLockedVaultAttempt = notifyOnLockedVaultAttempt
+    }
+    if let notifyOnRotationOverdue {
+      settings.notifyOnRotationOverdue = notifyOnRotationOverdue
     }
     if let retentionDays, [30, 90, 180, 365].contains(retentionDays) {
       settings.receiptRetentionDays = retentionDays
@@ -1182,6 +1195,7 @@ final class AppModel: ObservableObject, @unchecked Sendable {
       lockTimeoutMinutes: settings.lockTimeoutMinutes,
       allowProfileDiscoveryWhileLocked: settings.allowProfileDiscoveryWhileLocked,
       notifyOnLockedVaultAttempt: settings.notifyOnLockedVaultAttempt,
+      notifyOnRotationOverdue: settings.notifyOnRotationOverdue,
       receiptRetentionDays: settings.receiptRetentionDays,
       receiptMaxRows: settings.receiptMaxRows
     )
@@ -1367,6 +1381,9 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     await approvalPromptQueue.cancelAll(with: .blockedInFlight)
     retentionPurgeTask?.cancel()
     retentionPurgeTask = nil
+    rotationNotificationTask?.cancel()
+    rotationNotificationTask = nil
+    await rotationOverdueNotifier.reset()
     appLockObservation.stop()
     ipcServer?.stop()
     ipcServer = nil
@@ -1622,6 +1639,99 @@ final class AppModel: ObservableObject, @unchecked Sendable {
     rules = snapshot.rules
     secureFileRules = snapshot.secureFileRules
     receipts = snapshot.receipts
+    refreshRotationOverdueNotifications()
+  }
+
+  // MARK: - Overdue rotation notifications
+
+  private nonisolated static let rotationNotificationLogKey = "rotation_overdue_notified_at"
+
+  private func configureRotationOverdueNotifications(store: MetadataStore) async {
+    await rotationOverdueNotifier.configure(
+      loadLog: { await Self.loadRotationNotificationLog(from: store) },
+      saveLog: { log in await Self.saveRotationNotificationLog(log, to: store) },
+      open: { [weak self] kind, id in
+        await MainActor.run { self?.openRotationTarget(kind: kind, id: id) }
+      })
+  }
+
+  /// Checks now and then hourly, so a credential is notified within an hour of going overdue.
+  private func scheduleRotationOverdueChecks() {
+    rotationNotificationTask?.cancel()
+    refreshRotationOverdueNotifications()
+    rotationNotificationTask = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(60 * 60))
+        guard !Task.isCancelled else { return }
+        await MainActor.run { self?.refreshRotationOverdueNotifications() }
+      }
+    }
+  }
+
+  private func refreshRotationOverdueNotifications() {
+    guard metadata != nil else { return }
+    let now = Date()
+    // An empty list withdraws everything, which is what turning the setting off should do.
+    let credentials = settings.notifyOnRotationOverdue ? rotationOverdueCredentials(now: now) : []
+    Task { [rotationOverdueNotifier] in
+      await rotationOverdueNotifier.sync(credentials, now: now)
+    }
+  }
+
+  /// Active profiles and secure files with their rotation state. Disabled ones are skipped:
+  /// agents can't use them, so an overdue reminder for them is noise.
+  private func rotationOverdueCredentials(now: Date) -> [RotationOverdueNotifier.Credential] {
+    let profileCredentials = profiles.filter { $0.status == .active }.map { profile in
+      RotationOverdueNotifier.Credential(
+        kind: .profile, id: profile.id, displayName: profile.displayName,
+        nextRotationDate: RotationReminderPolicy.nextRotationDate(
+          lastRotatedAt: profile.lastRotatedAt, intervalDays: profile.rotationIntervalDays),
+        state: RotationReminderPolicy.state(
+          now: now, lastRotatedAt: profile.lastRotatedAt,
+          intervalDays: profile.rotationIntervalDays, snoozedUntil: profile.rotationSnoozedUntil))
+    }
+    let fileCredentials = secureFiles.filter { $0.status == .active }.map { file in
+      RotationOverdueNotifier.Credential(
+        kind: .secureFile, id: file.id, displayName: file.displayName,
+        nextRotationDate: RotationReminderPolicy.nextRotationDate(
+          lastRotatedAt: file.lastRotatedAt, intervalDays: file.rotationIntervalDays),
+        state: RotationReminderPolicy.state(
+          now: now, lastRotatedAt: file.lastRotatedAt,
+          intervalDays: file.rotationIntervalDays, snoozedUntil: file.rotationSnoozedUntil))
+    }
+    return profileCredentials + fileCredentials
+  }
+
+  private func openRotationTarget(kind: RotationOverdueNotifier.Kind, id: String) {
+    switch kind {
+    case .profile:
+      route = .vault
+      selection = id
+    case .secureFile:
+      route = .secureFiles
+      secureFileSelection = id
+    }
+    activateAppWindow()
+  }
+
+  /// Last-notified times live in the vault's settings table, so they survive relaunches
+  /// and are wiped with the rest of the vault by Erase All Data.
+  private nonisolated static func loadRotationNotificationLog(from store: MetadataStore) async
+    -> [String: Date]
+  {
+    guard let json = try? await store.setting(key: rotationNotificationLogKey),
+      let raw = try? JSONDecoder().decode([String: Double].self, from: Data(json.utf8))
+    else { return [:] }
+    return raw.mapValues { Date(timeIntervalSince1970: $0) }
+  }
+
+  private nonisolated static func saveRotationNotificationLog(
+    _ log: [String: Date], to store: MetadataStore
+  ) async {
+    guard let data = try? JSONEncoder().encode(log.mapValues(\.timeIntervalSince1970)),
+      let json = String(data: data, encoding: .utf8)
+    else { return }
+    try? await store.setSetting(key: rotationNotificationLogKey, value: json)
   }
 
   private func seedInitialAgentIfNeeded() {

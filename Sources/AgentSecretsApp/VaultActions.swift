@@ -50,6 +50,7 @@ struct VaultSettingsMutationDraft: Sendable, Equatable {
   var lockTimeoutMinutes: Int
   var allowProfileDiscoveryWhileLocked: Bool
   var notifyOnLockedVaultAttempt: Bool
+  var notifyOnRotationOverdue: Bool
   var receiptRetentionDays: Int
   var receiptMaxRows: Int
 }
@@ -488,6 +489,9 @@ struct VaultActions: Sendable {
     try await metadata.setSetting(
       key: "notify_on_locked_vault_attempt",
       value: draft.notifyOnLockedVaultAttempt ? "true" : "false")
+    try await metadata.setSetting(
+      key: "notify_on_rotation_overdue",
+      value: draft.notifyOnRotationOverdue ? "true" : "false")
     try await metadata.setSetting(
       key: "receipt_retention_days", value: String(draft.receiptRetentionDays))
     try await metadata.setSetting(key: "receipt_max_rows", value: String(draft.receiptMaxRows))

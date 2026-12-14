@@ -46,6 +46,7 @@
 		4EE3E5FC8A773D3259BC57E4 /* AgentIdentityResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76920968371C8718C4501B6E /* AgentIdentityResolver.swift */; };
 		4F4E0D710BE1A98D4731A18B /* SecretCustodyMutations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EFB9002E6E9AAEDF95BCCF3 /* SecretCustodyMutations.swift */; };
 		4F6FA968ABE85B61173D64E0 /* EraseAllDataSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17D368E77D76F187C86B13FF /* EraseAllDataSheet.swift */; };
+		532D011D09F78A04FB35607D /* LocalNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2334B643986BDDC1CE0976 /* LocalNotifications.swift */; };
 		57F5A003F8CDAFD89B3AE7AA /* SecureFileOperations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FA1D042B02966BE7B8FF80B /* SecureFileOperations.swift */; };
 		5B41C03293FDF6CF6FBCFAF1 /* IPCProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = B86108F6455DB624F4C342BB /* IPCProtocol.swift */; };
 		5D870EC43A47606255A801AE /* MetadataStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0331FD1306C5AF3B7CFCB9 /* MetadataStore.swift */; };
@@ -197,6 +198,7 @@
 		A5A158C0F4074E7A6385577F /* LocalBroker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalBroker.swift; sourceTree = "<group>"; };
 		AA668B016A2E0814503E6FC4 /* DiagnosticsExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsExporter.swift; sourceTree = "<group>"; };
 		AAC342DCB4B9F3961723A435 /* HTTPBrokerClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPBrokerClient.swift; sourceTree = "<group>"; };
+		AB2334B643986BDDC1CE0976 /* LocalNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotifications.swift; sourceTree = "<group>"; };
 		AB4121BDC079C56EA8778933 /* RotationReminderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RotationReminderSettingsView.swift; sourceTree = "<group>"; };
 		AC226A4EF428197555CCD7E3 /* SecureFileMetadataAutofill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureFileMetadataAutofill.swift; sourceTree = "<group>"; };
 		ACA1B9B687BA5620CFF058FD /* RuntimeInfoSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuntimeInfoSettingsView.swift; sourceTree = "<group>"; };
@@ -286,6 +288,7 @@
 				3583CC8E4A84FDFC28BD9AE9 /* EndpointIcon.swift */,
 				17D368E77D76F187C86B13FF /* EraseAllDataSheet.swift */,
 				7411F4C34657FFD4BC7F5C4F /* LocalDataReset.swift */,
+				AB2334B643986BDDC1CE0976 /* LocalNotifications.swift */,
 				53B35E3284D304F5E73FC551 /* LockedVaultAttemptNotifier.swift */,
 				F9C94F94273CD52F06D920B1 /* LockedView.swift */,
 				B21F97DCFEC9049CE3EC2C8E /* OnboardingCardView.swift */,
@@ -697,6 +700,7 @@
 				0D6860E0D43633416FB9D9A3 /* EndpointIcon.swift in Sources */,
 				4F6FA968ABE85B61173D64E0 /* EraseAllDataSheet.swift in Sources */,
 				823629953D37B6E19B2B8B99 /* LocalDataReset.swift in Sources */,
+				532D011D09F78A04FB35607D /* LocalNotifications.swift in Sources */,
 				71BF6662B901AB173267B2DA /* LockedVaultAttemptNotifier.swift in Sources */,
 				244A943C2A97F1E843DE8614 /* LockedView.swift in Sources */,
 				BA26260E428E1949F9FA60D9 /* OnboardingCardView.swift in Sources */,

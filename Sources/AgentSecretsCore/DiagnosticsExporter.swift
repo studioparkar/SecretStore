@@ -97,7 +97,7 @@ public actor DiagnosticsExporter {
         settings.filter { key, value in
             switch key {
             case "global_paused", "onboarding_completed", "allow_profile_discovery_while_locked",
-                "notify_on_locked_vault_attempt":
+                "notify_on_locked_vault_attempt", "notify_on_rotation_overdue":
                 return value == "true" || value == "false"
             case "lock_timeout_minutes":
                 return ["5", "10", "30", "60"].contains(value)

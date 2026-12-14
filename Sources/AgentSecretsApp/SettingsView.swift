@@ -212,7 +212,7 @@ struct SettingsView: View {
 
 /// A settings switch whose title wraps onto more lines instead of clipping, with the
 /// switch pinned to the trailing edge.
-private struct SettingsToggleRow: View {
+struct SettingsToggleRow: View {
     let title: String
     let isOn: Binding<Bool>
     let isDisabled: Bool
