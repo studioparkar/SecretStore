@@ -113,36 +113,26 @@
           <p>Agents need API keys to do useful work. Today those keys live in <code>.env</code> files, shell variables, config files, prompts and terminal history, so anything the agent runs can read them. That includes dependencies, subprocesses and prompt-injected web content.</p>
         </div>
 
-        <table class="compare">
-          <thead>
-            <tr>
-              <th scope="col">Where the key lives</th>
-              <th scope="col">What the agent ends up with</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row"><code>.env</code> files and shell exports</th>
-              <td>The key itself. Any process the agent spawns can read it, and so can the next prompt that asks it to “check the config”.</td>
-            </tr>
-            <tr>
-              <th scope="row">Password-manager CLIs that inject env vars</th>
-              <td>The key, a moment later. It still lands in the agent’s process environment.</td>
-            </tr>
-            <tr>
-              <th scope="row">Cloud secret managers</th>
-              <td>The key, plus an account and a network dependency.</td>
-            </tr>
-            <tr>
-              <th scope="row">Pasting the key into chat</th>
-              <td>The key, now in transcripts and provider logs too.</td>
-            </tr>
-            <tr class="ours">
-              <th scope="row">SecretStore</th>
-              <td class="line">The API’s answer. The key stays in Keychain and never enters the agent’s process.</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="versus">
+          <div class="versus-col">
+            <h3>Without SecretStore</h3>
+            <dl>
+              <div><dt>Where the key lives</dt><dd>In <code>.env</code> files, shell exports, configs and prompts the agent can read.</dd></div>
+              <div><dt>What the agent sees</dt><dd>The key itself, and so does every process it starts.</dd></div>
+              <div><dt>What a prompt injection can take</dt><dd>The key. Asking the agent to print the config or the environment is enough.</dd></div>
+              <div><dt>What you can audit afterwards</dt><dd>Usually nothing. Reading a file or a variable leaves no record.</dd></div>
+            </dl>
+          </div>
+          <div class="versus-col is-ours">
+            <h3>With SecretStore</h3>
+            <dl>
+              <div><dt>Where the key lives</dt><dd>In Keychain. Only the SecretStore app reads it.</dd></div>
+              <div><dt>What the agent sees</dt><dd>The API’s redacted response. Never the key or the auth header.</dd></div>
+              <div><dt>What a prompt injection can take</dt><dd>No key. At most a call that you approve or an exact rule already allows.</dd></div>
+              <div><dt>What you can audit afterwards</dt><dd>A receipt for every attempt, allowed or not, each with <code>secret_exposed:false</code>.</dd></div>
+            </dl>
+          </div>
+        </div>
 
         <p class="problem-foot">Not sure where your keys are readable today? The <a class="text-link" href="audit.html">10-minute Agent Secret Audit</a> is a checklist of copy-paste commands that list the files, never the values.</p>
       </div>
@@ -155,81 +145,109 @@
           <p>Agents talk to SecretStore through the signed <code>agent-secrets</code> CLI. It works with any agent that can run a shell command.</p>
         </div>
 
-        <div class="how-grid">
-          <div>
-            <ol class="steps">
-              <li><strong>Your agent calls the CLI</strong> with a profile name, method, path and purpose. No key in its environment, prompt or config.</li>
-              <li><strong>The app works out who is asking.</strong> It verifies the CLI and the process that invoked it, and never trusts what the client says about itself.</li>
-              <li><strong>An exact saved rule matches, or you get a prompt</strong> showing the agent, method, host, path and purpose.</li>
-              <li><strong>The app reads the key from Keychain</strong>, sends the HTTPS request, and redacts the response.</li>
-              <li><strong>A receipt is written</strong>, then the redacted JSON goes back to the agent.</li>
-            </ol>
-            <p class="controls-note">You can pause all agent access, or a single agent, at any time, and revoke saved rules one by one or per agent.</p>
+        <div class="flow">
+          <div class="flow-node flow-agent">
+            <p class="flow-label">Your agent</p>
+            <p>Asks for a call by profile, method and path.</p>
           </div>
-
-          <div>
-            <figure class="figure">
-              <div class="prompt mac" role="img" aria-label="Illustration of the SecretStore approval prompt. Agent node asks to run GET https://api.github.com/user with profile GitHub main, purpose Check authenticated user. Buttons: Allow once, Allow 15 min, Always allow exact request, Deny, Deny and pause 15 min.">
-                <div class="prompt-head">
-                  <span class="prompt-icon">
-                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.5 3.5 4.8v6.1c0 5.3 3.6 9.9 8.5 11.6 4.9-1.7 8.5-6.3 8.5-11.6V4.8L12 1.5Z"/><path fill="#2a2a29" d="M10.9 6.5h2.2l-.3 7.4h-1.6l-.3-7.4Zm1.1 9.2a1.35 1.35 0 1 1 0 2.7 1.35 1.35 0 0 1 0-2.7Z"/></svg>
-                  </span>
-                  <span class="prompt-title">Approval required</span>
-                  <span class="countdown">
-                    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6 3.2V6l1.9 1.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-                    Expires in 1:47
-                  </span>
-                </div>
-                <p class="prompt-explain">
-                  <span>The app will attach the secret and send this request.</span>
-                  <span>The agent will receive the API response after redaction.</span>
-                  <span>The agent will not see the secret or authentication headers.</span>
-                  <span>Always allow exact request applies only to this method, host, path, token version, and request body hash.</span>
-                </p>
-                <dl class="field-group">
-                  <div class="field-row"><dt>Agent</dt><dd>node</dd></div>
-                  <div class="field-row"><dt>Executable</dt><dd>/opt/homebrew/bin/node</dd></div>
-                  <div class="field-row"><dt>Signing status</dt><dd>signed</dd></div>
-                  <div class="field-row"><dt>Purpose</dt><dd>Check authenticated user</dd></div>
-                  <div class="field-row"><dt>Profile</dt><dd>GitHub main</dd></div>
-                  <div class="field-row"><dt>Request</dt><dd>GET https://api.github.com/user</dd></div>
-                  <div class="field-row"><dt>Body bytes</dt><dd>0</dd></div>
-                  <div class="field-row"><dt>Body SHA-256</dt><dd>none</dd></div>
-                </dl>
-                <div class="prompt-actions">
-                  <div>
-                    <span class="mac-btn primary">Allow once</span>
-                    <span class="mac-btn">Allow 15 min</span>
-                    <span class="mac-btn">Always allow exact request</span>
-                  </div>
-                  <div>
-                    <span class="mac-btn">Deny</span>
-                    <span class="mac-btn danger">Deny &amp; pause 15 min</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="receipt mac" role="img" aria-label="Illustration of a SecretStore receipt: Allowed, GitHub main, GET api.github.com HTTP 200, requested by node. Secret exposed: No.">
-                <div class="receipt-row">
-                  <div class="receipt-top">
-                    <span class="badge-ok">Allowed</span>
-                    <span class="receipt-name">GitHub main</span>
-                    <span class="receipt-date">Dec 14, 2026 at 10:42 AM</span>
-                  </div>
-                  <div class="receipt-meta"><span>GET</span><span>api.github.com</span><span>HTTP 200</span></div>
-                  <div class="receipt-who">node</div>
-                </div>
-                <dl class="receipt-detail field-group">
-                  <div class="field-row"><dt>Decision</dt><dd><span class="badge-ok">Allowed</span></dd></div>
-                  <div class="field-row"><dt>Status or error</dt><dd>HTTP 200</dd></div>
-                  <div class="field-row"><dt>Secret exposed</dt><dd>No</dd></div>
-                  <div class="field-row"><dt>Exact path</dt><dd>/user</dd></div>
-                </dl>
-              </div>
-              <figcaption>Illustrations recreated in HTML from the app’s approval prompt and receipt views. Labels and buttons match the app; the agent, profile and timestamps are examples.</figcaption>
-            </figure>
+          <span class="flow-arrow" aria-hidden="true"><svg viewBox="0 0 32 16" width="32" height="16"><path d="M1 8h28M23 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="flow-node">
+            <p class="flow-label"><code>agent-secrets</code> CLI</p>
+            <p>Signed. No command returns a key.</p>
+          </div>
+          <span class="flow-arrow" aria-hidden="true"><svg viewBox="0 0 32 16" width="32" height="16"><path d="M1 8h28M23 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="flow-app">
+            <p class="flow-app-label"><img src="icon-128.png" alt="" width="24" height="24">SecretStore</p>
+            <div class="flow-sub">
+              <p class="flow-label">Verifies who’s asking</p>
+              <p>Checks the CLI and the calling process.</p>
+            </div>
+            <div class="flow-sub">
+              <p class="flow-label">Rule or approval</p>
+              <p>An exact saved rule, or your prompt.</p>
+            </div>
+            <div class="flow-sub">
+              <p class="flow-label">Attaches the key</p>
+              <p>Read from Keychain inside the app.</p>
+            </div>
+          </div>
+          <span class="flow-arrow" aria-hidden="true"><svg viewBox="0 0 32 16" width="32" height="16"><path d="M1 8h28M23 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="flow-node flow-api">
+            <p class="flow-label">The API</p>
+            <p>Gets an authenticated HTTPS request.</p>
+          </div>
+          <span class="flow-arrow flow-up" aria-hidden="true"><svg viewBox="0 0 32 16" width="32" height="16"><path d="M1 8h28M23 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="flow-arrow flow-down" aria-hidden="true"><svg viewBox="0 0 32 16" width="32" height="16"><path d="M1 8h28M23 3l6 5-6 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div class="flow-return">
+            <svg class="flow-return-arrow" viewBox="0 0 32 16" width="32" height="16" aria-hidden="true"><path d="M31 8H3M9 3 3 8l6 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <div>
+              <p class="flow-label">Redacted result back to the agent</p>
+              <p>A receipt is written before the agent sees anything.</p>
+            </div>
           </div>
         </div>
+
+        <figure class="figure how-figure">
+          <div class="prompt mac" role="img" aria-label="Illustration of the SecretStore approval prompt. Agent node asks to run GET https://api.github.com/user with profile GitHub main, purpose Check authenticated user. Buttons: Allow once, Allow 15 min, Always allow exact request, Deny, Deny and pause 15 min.">
+            <div class="prompt-head">
+              <span class="prompt-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.5 3.5 4.8v6.1c0 5.3 3.6 9.9 8.5 11.6 4.9-1.7 8.5-6.3 8.5-11.6V4.8L12 1.5Z"/><path fill="#2a2a29" d="M10.9 6.5h2.2l-.3 7.4h-1.6l-.3-7.4Zm1.1 9.2a1.35 1.35 0 1 1 0 2.7 1.35 1.35 0 0 1 0-2.7Z"/></svg>
+              </span>
+              <span class="prompt-title">Approval required</span>
+              <span class="countdown">
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6 3.2V6l1.9 1.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+                Expires in 1:47
+              </span>
+            </div>
+            <p class="prompt-explain">
+              <span>The app will attach the secret and send this request.</span>
+              <span>The agent will receive the API response after redaction.</span>
+              <span>The agent will not see the secret or authentication headers.</span>
+              <span>Always allow exact request applies only to this method, host, path, token version, and request body hash.</span>
+            </p>
+            <dl class="field-group">
+              <div class="field-row"><dt>Agent</dt><dd>node</dd></div>
+              <div class="field-row"><dt>Executable</dt><dd>/opt/homebrew/bin/node</dd></div>
+              <div class="field-row"><dt>Signing status</dt><dd>signed</dd></div>
+              <div class="field-row"><dt>Purpose</dt><dd>Check authenticated user</dd></div>
+              <div class="field-row"><dt>Profile</dt><dd>GitHub main</dd></div>
+              <div class="field-row"><dt>Request</dt><dd>GET https://api.github.com/user</dd></div>
+              <div class="field-row"><dt>Body bytes</dt><dd>0</dd></div>
+              <div class="field-row"><dt>Body SHA-256</dt><dd>none</dd></div>
+            </dl>
+            <div class="prompt-actions">
+              <div>
+                <span class="mac-btn primary">Allow once</span>
+                <span class="mac-btn">Allow 15 min</span>
+                <span class="mac-btn">Always allow exact request</span>
+              </div>
+              <div>
+                <span class="mac-btn">Deny</span>
+                <span class="mac-btn danger">Deny &amp; pause 15 min</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="receipt mac" role="img" aria-label="Illustration of a SecretStore receipt: Allowed, GitHub main, GET api.github.com HTTP 200, requested by node. Secret exposed: No.">
+            <div class="receipt-row">
+              <div class="receipt-top">
+                <span class="badge-ok">Allowed</span>
+                <span class="receipt-name">GitHub main</span>
+                <span class="receipt-date">Dec 14, 2026 at 10:42 AM</span>
+              </div>
+              <div class="receipt-meta"><span>GET</span><span>api.github.com</span><span>HTTP 200</span></div>
+              <div class="receipt-who">node</div>
+            </div>
+            <dl class="receipt-detail field-group">
+              <div class="field-row"><dt>Decision</dt><dd><span class="badge-ok">Allowed</span></dd></div>
+              <div class="field-row"><dt>Status or error</dt><dd>HTTP 200</dd></div>
+              <div class="field-row"><dt>Secret exposed</dt><dd>No</dd></div>
+              <div class="field-row"><dt>Exact path</dt><dd>/user</dd></div>
+            </dl>
+          </div>
+          <figcaption>Illustrations recreated in HTML from the app’s approval prompt and receipt views. Labels and buttons match the app; the agent, profile and timestamps are examples.</figcaption>
+        </figure>
+        <p class="controls-note">You can pause all agent access, or a single agent, at any time, and revoke saved rules one by one or per agent.</p>
       </div>
     </section>
 
@@ -237,25 +255,17 @@
       <div class="wrap">
         <div class="section-head">
           <h2 id="security-title">Built so the agent never holds the key.</h2>
-          <p>Six properties of the shipped app. The <a class="text-link" href="docs/security-model.html">security model</a> explains each one in detail.</p>
+          <p>Four things the flow above doesn’t show. The <a class="text-link" href="docs/security-model.html">security model</a> explains each one in detail.</p>
         </div>
 
         <dl class="proof">
           <div>
-            <dt>The agent never holds the key.</dt>
-            <dd>SecretStore attaches authentication inside its own process. The CLI has no command that returns a secret: <code>get-secret</code>, <code>export-secret</code> and <code>print-token</code> don’t exist. Ask for one and you get <code>"error_code":"INVALID_REQUEST"</code> with <code>"secret_exposed":false</code>.</dd>
+            <dt>No command returns a secret.</dt>
+            <dd>The CLI only knows <code>profiles</code>, <code>files</code>, <code>call</code>, <code>operate</code> and <code>version</code>. <code>get-secret</code>, <code>export-secret</code> and <code>print-token</code> don’t exist. Ask for one and you get <code>"error_code":"INVALID_REQUEST"</code> with <code>"secret_exposed":false</code>.</dd>
           </div>
           <div>
-            <dt>You approve what runs.</dt>
-            <dd>The prompt shows the agent, method, host, path and purpose. Allow once, allow for 15 minutes, or always allow this exact request. Or deny, and pause the agent for 15 minutes so it can’t retry straight away.</dd>
-          </div>
-          <div>
-            <dt>Rules are exact, not wildcards.</dt>
-            <dd>A saved rule binds the agent, profile, method, host, exact path, body hash and token version. If the body changes by one byte, the rule doesn’t match. Rotating a token revokes the rules that trusted the old one.</dd>
-          </div>
-          <div>
-            <dt>Every attempt leaves a receipt.</dt>
-            <dd>Allowed, denied, blocked and failed attempts all get one, and each records <code>secret_exposed:false</code>. Receipts store the decision, path, hashes and status, never token values or auth headers.</dd>
+            <dt>Identity is derived server-side.</dt>
+            <dd>The app authenticates the CLI peer and resolves the process that invoked it, including its path and signing status. What the client says about itself is never trusted; harness and session labels are recorded for audit only.</dd>
           </div>
           <div>
             <dt>Redaction catches encoded leaks.</dt>
