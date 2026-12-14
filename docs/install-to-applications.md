@@ -24,9 +24,9 @@ console output, just instant death. The provisioning profile that Xcode embeds d
 | Xcode path | `/Applications/Xcode.app` (Xcode 26.5, build 17F42) |
 | Project file | `AgentSecrets.xcodeproj` |
 | App scheme | `AgentSecretsApp` |
-| App bundle ID | `com.example.agentsecrets` |
-| Development team | `YOURTEAMID` |
-| App Group ID | `YOURTEAMID.com.example.agentsecrets` |
+| App bundle ID | `com.studioparkar.agentsecrets` |
+| Development team | `ZS25A3DDRL` |
+| App Group ID | `ZS25A3DDRL.com.studioparkar.agentsecrets` |
 | Code sign style | Automatic (Xcode manages the profile) |
 | Code sign identity | `Apple Development` |
 | Entitlements (Release) | `Resources/Entitlements/AgentSecretsApp.entitlements` |
@@ -37,10 +37,10 @@ console output, just instant death. The provisioning profile that Xcode embeds d
 ```xml
 <key>com.apple.security.app-sandbox</key><true/>
 <key>com.apple.security.application-groups</key>
-<array><string>YOURTEAMID.com.example.agentsecrets</string></array>
+<array><string>ZS25A3DDRL.com.studioparkar.agentsecrets</string></array>
 <key>com.apple.security.network.client</key><true/>
 <key>keychain-access-groups</key>
-<array><string>$(AppIdentifierPrefix)com.example.agentsecrets</string></array>
+<array><string>$(AppIdentifierPrefix)com.studioparkar.agentsecrets</string></array>
 ```
 
 `keychain-access-groups` is the entitlement that requires an Xcode-managed provisioning
@@ -61,7 +61,7 @@ These differ — always install as `AgentSecretsApp.app`.
 BUILD_NUMBER=$(date -u +"%Y%m%d%H%M")
 echo "Build: $BUILD_NUMBER"
 
-# 2. Archive — this is the only signing path that works
+# 2. Archive from the repository root — this is the only signing path that works
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 xcodebuild archive \
   -project AgentSecrets.xcodeproj \
@@ -96,19 +96,18 @@ Package "AgentSecretsApp":
 
 | Resource | Path |
 |---|---|
-| Group container | `~/Library/Group Containers/YOURTEAMID.com.example.agentsecrets/` |
-| Managed CLI binary | `~/Library/Group Containers/YOURTEAMID.com.example.agentsecrets/bin/agent-secrets` |
-| IPC socket | `~/Library/Group Containers/YOURTEAMID.com.example.agentsecrets/daemon.sock` |
-| Sandbox app support | `~/Library/Containers/com.example.agentsecrets/Data/Library/Application Support/AgentSecrets/` |
-| User CLI shim | `~/.local/bin/agent-secrets` → symlink to managed CLI |
+| Group container | `~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/` |
+| Bundled CLI (Xcode Release, installed as above) | `/Applications/AgentSecretsApp.app/Contents/MacOS/agent-secrets` |
+| IPC socket | `~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/daemon.sock` |
+| Sandbox app support | `~/Library/Containers/com.studioparkar.agentsecrets/Data/Library/Application Support/AgentSecrets/` |
 
-The group container is accessible to both the sandboxed app and the non-sandboxed CLI
-(same Unix user, no entitlement required for CLI). The sandbox container is wiped on
-reinstall; the group container is not.
+The sandboxed app and CLI share the App Group for local IPC. In Xcode Release
+and Mac App Store builds, use the exact path shown in **Settings → CLI & Agent
+Skill**. The signed helper stays inside the app. Update any older shell aliases
+after moving the app or switching from a standalone installation.
 
-After installing a new build, click **Settings → Install CLI** once to refresh the managed
-binary in the group container. The CLI shim at `~/.local/bin/agent-secrets` persists across
-reinstalls since it lives in your real home, not the sandbox container.
+Only standalone builds offer **Install CLI** for the managed executable at
+`~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/bin/agent-secrets`.
 
 ---
 

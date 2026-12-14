@@ -7,8 +7,8 @@
       "layers" : [
         {
           "blend-mode" : "lighten",
-          "image-name" : "agent-secretes-logo.png",
-          "name" : "agent-secretes-logo",
+          "image-name" : "secretstore-icon.png",
+          "name" : "secretstore-icon",
           "position" : {
             "scale" : 1,
             "translation-in-points" : [

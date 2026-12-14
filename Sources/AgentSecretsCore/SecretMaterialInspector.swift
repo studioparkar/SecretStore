@@ -60,7 +60,7 @@ public enum SecretMaterialValidationError: Error, LocalizedError, Equatable, Sen
         case .invalidPEMBase64:
             "The PEM private-key block contains invalid Base64 data."
         case .unsupportedPEMLabel(let label):
-            "Unsupported PEM block '\(label)'. Use an unencrypted PKCS#8, EC, or RSA private-key PEM block."
+            "Unsupported PEM block '\(label)'. Use BEGIN PRIVATE KEY, BEGIN EC PRIVATE KEY, or BEGIN RSA PRIVATE KEY."
         case .unsupportedKeyAlgorithm(let expected, let actual):
             if let actual {
                 "The PEM private key uses \(actual), but this operation expects \(expected)."

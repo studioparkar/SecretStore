@@ -13,13 +13,34 @@ struct VaultListView: View {
                 if !model.profilesDueForRotation.isEmpty {
                     RotationReminderBanner(text: model.rotationSummaryText)
                 }
-                HStack {
-                    TextField("Search secrets", text: $model.searchText)
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel("Search vault")
-                    Button("New Secret") { model.beginNewSecret() }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityLabel("New secret")
+                VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                    HStack(alignment: .center, spacing: Theme.Spacing.md) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("API Secrets")
+                                .font(.title3.weight(.semibold))
+                            Text("Approved HTTPS profiles")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: Theme.Spacing.md)
+                        Button("New Secret") { model.beginNewSecret() }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityLabel("New secret")
+                    }
+
+                    HStack(spacing: Theme.Spacing.sm) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(.secondary)
+                        TextField("Search secrets", text: $model.searchText)
+                            .textFieldStyle(.plain)
+                            .accessibilityLabel("Search vault")
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 10)
+                    .background(
+                        Theme.insetSurface,
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                    )
                 }
                 .padding()
 
@@ -27,7 +48,9 @@ struct VaultListView: View {
                     ContentUnavailableView {
                         Label("No API secrets", systemImage: "key")
                     } description: {
-                        Text("Add a profile to let agents request approved, redacted API calls without seeing tokens.")
+                        Text(
+                            "Add a profile to let agents request approved, redacted API calls without seeing tokens."
+                        )
                     } actions: {
                         Button("Add your first API secret") { model.beginNewSecret() }
                             .accessibilityLabel("Add your first API secret")
@@ -35,12 +58,18 @@ struct VaultListView: View {
                 } else {
                     List(model.filteredProfiles, selection: $model.selection) { profile in
                         ProfileRow(profile: profile)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(Theme.paneBackground)
                     .accessibilityLabel("Vault profile list")
                 }
             }
             .frame(minWidth: 280, idealWidth: 360, maxWidth: 440, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .premiumPane()
 
             if let profile = model.selectedProfile {
                 SecretDetailView(profile: profile)
@@ -69,42 +98,43 @@ struct ProfileRow: View {
     private var rotationStatus: String {
         rotationStatusText(
             state: rotationState,
-            nextRotationDate: RotationReminderPolicy.nextRotationDate(lastRotatedAt: profile.lastRotatedAt, intervalDays: profile.rotationIntervalDays),
+            nextRotationDate: RotationReminderPolicy.nextRotationDate(
+                lastRotatedAt: profile.lastRotatedAt, intervalDays: profile.rotationIntervalDays),
             snoozedUntil: profile.rotationSnoozedUntil
         )
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(profile.displayName).font(.headline)
-                Spacer()
-                StatusBadge(status: profile.status)
+        HStack(spacing: Theme.Spacing.md) {
+            EndpointIconView(host: profile.baseHost)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(profile.displayName)
+                    .font(.headline)
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(serviceTypeLabel(profile.serviceType))
+                        .lineLimit(1)
+                    Text("•")
+                    Text(profile.baseHost)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text("•")
+                    Text(rotationStatus)
+                        .lineLimit(1)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { profileMetadata }
-                VStack(alignment: .leading, spacing: 2) { profileMetadata }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+
+            Spacer(minLength: Theme.Spacing.sm)
+            StatusBadge(status: profile.status)
         }
-        .padding(.vertical, 4)
+        .premiumListRow(isSelected: model.selection == profile.id)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(profile.displayName), \(serviceTypeLabel(profile.serviceType)), host \(profile.baseHost), status \(profile.status.rawValue), \(rotationStatus), active rules \(activeRuleCount)")
+        .accessibilityLabel(
+            "\(profile.displayName), \(serviceTypeLabel(profile.serviceType)), host \(profile.baseHost), status \(profile.status.rawValue), \(rotationStatus), active rules \(activeRuleCount)"
+        )
     }
 
-    @ViewBuilder
-    private var profileMetadata: some View {
-        Text(serviceTypeLabel(profile.serviceType))
-            .lineLimit(1)
-        Text(profile.baseHost)
-            .lineLimit(1)
-            .truncationMode(.middle)
-        Text("Rules: \(activeRuleCount)")
-            .lineLimit(1)
-        Text("Last used: \(profile.lastUsedAt.map(dateTime) ?? "Never")")
-            .lineLimit(1)
-        Text(rotationStatus)
-            .lineLimit(1)
-    }
 }

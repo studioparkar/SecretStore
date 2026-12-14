@@ -1,10 +1,10 @@
-# Agent Secrets Manager PRD
+# SecretStore PRD (originally "Agent Secrets Manager")
 
 **Status:** Ready for implementation  
 **Revision:** v3, polish pass on v2  
 **Date:** 2026-05-24  
-**Product:** Agent Secrets  
-**App:** `AgentSecrets.app`  
+**Product:** SecretStore  
+**App:** `SecretStore.app`  
 **CLI:** `agent-secrets`  
 **Platform:** macOS only  
 **Implementation:** Swift and SwiftUI only  
@@ -89,7 +89,7 @@ The design does not claim to protect against:
 
 - Malware with root privileges.
 - Kernel compromise.
-- A maliciously modified `AgentSecrets.app` binary that the user explicitly runs.
+- A maliciously modified `SecretStore.app` binary that the user explicitly runs.
 - Physical access to an already-unlocked macOS account.
 - A user manually copying and leaking a secret outside the app.
 
@@ -170,7 +170,7 @@ A local record of an attempted secret-backed action. Receipts are for traceabili
 
 ### 10.1 First launch and unlock setup
 
-1. User opens `AgentSecrets.app`.
+1. User opens `SecretStore.app`.
 2. App shows setup screen.
 3. User creates an app passphrase.
 4. App offers Touch ID unlock when available.
@@ -640,7 +640,7 @@ If receipt writing fails before returning to the CLI, the brokered call must fai
 Agent process
   -> signed agent-secrets CLI
     -> local IPC
-      -> AgentSecrets.app IPCServer
+      -> SecretStore.app IPCServer
         -> server-side peer authentication
         -> server-side invoking process identity resolution
         -> LocalBroker
@@ -663,9 +663,8 @@ Agent process
 | --- | --- |
 | App support directory | `~/Library/Application Support/AgentSecrets/` |
 | SQLite database | `~/Library/Application Support/AgentSecrets/metadata.sqlite` |
-| CLI managed binary | `~/Library/Application Support/AgentSecrets/bin/agent-secrets` |
-| Default CLI user shim | `~/.local/bin/agent-secrets` |
-| Optional admin CLI target | `/usr/local/bin/agent-secrets` |
+| Shared group container | `~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/` |
+| CLI managed binary | `~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/bin/agent-secrets` |
 
 File permissions:
 
@@ -689,10 +688,10 @@ For every IPC connection, the app must derive the direct peer identity server-si
 
 Required direct peer checks:
 
-1. Get peer UID/GID using `getpeereid()` and require the UID to match the UID of the running `AgentSecrets.app` process (i.e., the user who launched the app). Connections from any other UID are rejected, including SSH sessions running as a different user and connections from other login sessions on the same Mac.
+1. Get peer UID/GID using `getpeereid()` and require the UID to match the UID of the running `SecretStore.app` process (i.e., the user who launched the app). Connections from any other UID are rejected, including SSH sessions running as a different user and connections from other login sessions on the same Mac.
 2. Obtain the peer PID and audit token for the accepted connection using public macOS peer credential APIs available for the selected transport.
 3. Use `SecCodeCopyGuestWithAttributes` with audit-token or PID-backed attributes to resolve the peer code object.
-4. Verify the direct peer is the signed `agent-secrets` CLI shipped by `AgentSecrets.app`.
+4. Verify the direct peer is the signed `agent-secrets` CLI shipped by `SecretStore.app`.
 5. Verify bundle identifier, Team ID, hardened runtime status, and designated requirement match the expected release values.
 6. Reject ad-hoc signatures, unsigned binaries, wrong Team ID, wrong bundle id, stale copied binaries, and any binary not matching the expected designated requirement.
 
@@ -1001,7 +1000,7 @@ Keychain requirements:
 
 - Store only secret values, not profile metadata.
 - Use `kSecAttrAccessControl` when creating items.
-- Use a macOS Keychain ACL or equivalent access-group restriction that binds read/update/delete access to the signed `AgentSecrets.app` designated requirement.
+- Use a macOS Keychain ACL or equivalent access-group restriction that binds read/update/delete access to the signed `SecretStore.app` designated requirement.
 - The CLI target must not have entitlement or ACL access to read secret items.
 - Release builds must be signed, hardened, and notarized.
 - Development builds may use development signing only with test secrets. This is a build-time policy with no runtime enforcement: the app does not detect or refuse production secrets created by a different signing identity. Development builds should be treated as ephemeral. Profiles created under development signing may become unreadable when the signing identity changes, because the Keychain ACL is bound to the designated requirement.
@@ -1172,43 +1171,22 @@ A successful passphrase unlock resets the counter. Touch ID failures follow syst
 
 ## 22. CLI Install Mechanics
 
-### 22.1 Default install
+### 22.1 Managed install
 
-Default install target is:
-
-```text
-~/.local/bin/agent-secrets
-```
-
-The app creates `~/.local/bin` if missing and shows the user how to add it to PATH if needed. This path does not require admin privileges.
-
-### 22.2 Managed binary
-
-The actual signed CLI binary is copied to:
+The app-managed install refreshes the signed CLI binary at:
 
 ```text
-~/Library/Application Support/AgentSecrets/bin/agent-secrets
+~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/bin/agent-secrets
 ```
 
-The default user shim may be a symlink to the managed binary. The managed binary must preserve its code signature.
+The app may show the user that full path directly and may also show how to add `~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/bin` to `PATH` if desired. The product contract is the managed binary only.
 
-### 22.3 Optional admin install
+### 22.2 Existing target behavior
 
-The app may offer optional install to:
-
-```text
-/usr/local/bin/agent-secrets
-```
-
-This requires a macOS authorization prompt. If authorization is denied, the app falls back to the default user install path.
-
-### 22.4 Existing target behavior
-
-If the target path already exists:
+If the managed binary path already exists:
 
 - If it is the same binary hash, do nothing.
-- If it is a signed AgentSecrets CLI with same Team ID and older version, replace after user confirmation.
-- If it is not an AgentSecrets CLI, do not overwrite it. Show `CLI_TARGET_OCCUPIED` in the UI and recommend the default user path.
+- If it differs from the bundled CLI hash, replace it with the bundled managed CLI and restore executable permissions.
 
 ## 23. Receipt Requirements
 
@@ -1333,7 +1311,7 @@ Every export field must pass through the Redactor before being written.
 | FR-004 | Add Generic API profile | User can store bearer or custom-header token for HTTPS base URL. |
 | FR-005 | Replace token | User can replace token without revealing old value; active rules are revoked with reason `token_rotated`. |
 | FR-006 | Delete profile | Deleting profile removes Keychain item and revokes rules. |
-| FR-007 | Install CLI | User can install or locate the signed `agent-secrets` CLI without admin privileges by default. |
+| FR-007 | Install CLI | User can install or locate the signed `agent-secrets` CLI in the managed group-container path without admin privileges. |
 | FR-008 | List profiles | CLI can return non-secret profile list. |
 | FR-009 | Broker call | CLI can request API call and receive redacted response. |
 | FR-010 | Approval prompt | First unruled call shows complete approval prompt. |
@@ -1395,7 +1373,7 @@ Coding agents should implement in this order and keep each checkpoint shippable.
 5. Implement first-launch app lock setup and unlock screen.
 6. Implement failed-attempt delay schedule.
 7. Implement vault list, new profile, profile detail, profile deletion, and token replacement.
-8. Implement CLI install flow with default user path and existing-target handling.
+8. Implement CLI install flow for the managed group-container path and existing-target handling.
 9. Implement local IPC transport.
 10. Implement server-side IPC peer authentication.
 11. Implement server-side invoking process identity resolution.
@@ -1475,7 +1453,7 @@ The product is ready only when this path passes on a clean Mac account:
 2. Create app passphrase.
 3. Enable Touch ID if available.
 4. Add GitHub API profile using a user-provided fine-grained token.
-5. Install CLI to `~/.local/bin/agent-secrets`.
+5. Install or refresh the managed CLI at `~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/bin/agent-secrets`, then invoke it by full path or after adding its directory to `PATH`.
 6. Run `agent-secrets version --json`.
 7. Run `agent-secrets profiles --json` and verify no secret appears.
 8. Run a GitHub API request through `agent-secrets call`.

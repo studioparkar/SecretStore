@@ -3,29 +3,41 @@ set -euo pipefail
 
 APP_BUNDLE="${1:-.build/package/SecretStore.app}"
 APP="$APP_BUNDLE/Contents/MacOS/AgentSecretsApp"
-CLI="$APP_BUNDLE/Contents/Resources/bin/agent-secrets"
-APP_GROUP_ID="${AGENTSECRETS_APP_GROUP_ID:-YOURTEAMID.com.example.agentsecrets}"
-SOCK="${AGENTSECRETS_SOCKET_PATH:-$HOME/Library/Group Containers/$APP_GROUP_ID/daemon.sock}"
+CLI="$APP_BUNDLE/Contents/MacOS/agent-secrets"
+if [[ ! -x "$CLI" ]]; then
+  CLI="$APP_BUNDLE/Contents/Resources/bin/agent-secrets"
+fi
+SOCK="${CFFIXED_USER_HOME:-$HOME}/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/daemon.sock"
 
 if [[ ! -x "$APP" || ! -x "$CLI" ]]; then
   echo "Packaged app or CLI missing. Build with Scripts/package_app.sh first." >&2
   exit 64
 fi
 
-CFFIXED_USER_HOME="${CFFIXED_USER_HOME:-$HOME}" "$APP" &
+if [[ -S "$SOCK" ]] && lsof -t "$SOCK" >/dev/null 2>&1; then
+  echo "A broker is already running. Run this check in a clean macOS account." >&2
+  exit 1
+fi
+
+export CFFIXED_USER_HOME="${CFFIXED_USER_HOME:-$HOME}"
+"$APP" &
 apppid=$!
 trap 'kill "$apppid" 2>/dev/null || true' EXIT
 
-sleep 3
-
+ready=false
 for _ in $(seq 1 100); do
-  if [[ -S "$SOCK" ]]; then
+  if ! kill -0 "$apppid" 2>/dev/null; then
+    echo "Packaged app exited before IPC was ready." >&2
+    exit 1
+  fi
+  if [[ -S "$SOCK" ]] && lsof -a -p "$apppid" -U -Fn | grep -Fx "n$SOCK" >/dev/null; then
+    ready=true
     break
   fi
   sleep 0.1
 done
 
-if [[ ! -S "$SOCK" ]]; then
+if [[ "$ready" != true ]]; then
   echo "IPC socket did not appear: $SOCK" >&2
   exit 1
 fi
@@ -59,9 +71,9 @@ version_json=$(run_cli_json args version --json)
 profiles_json=$(run_cli_json args profiles --json || true)
 bad_version_json=$(run_cli_json stdin '{"protocol_version":2,"profile":"GitHub","purpose":"Bad version","method":"GET","path":"/user","headers":{}}' call --json || true)
 locked_call_json=$(run_cli_json stdin '{"protocol_version":1,"profile":"GitHub","purpose":"Locked call","method":"GET","path":"/user","headers":{}}' call --json || true)
-raw_socket_json=$(AGENTSECRETS_SOCKET_PATH="$SOCK" python3 - <<'PY'
-import json, os, socket, sys, time
-sock = os.environ["AGENTSECRETS_SOCKET_PATH"]
+raw_socket_json=$(python3 - "$SOCK" <<'PY'
+import json, socket, sys, time, os
+sock = sys.argv[1]
 for _ in range(100):
     if os.path.exists(sock):
         try:

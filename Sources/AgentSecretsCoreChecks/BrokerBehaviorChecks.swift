@@ -5,13 +5,38 @@ extension AgentSecretsCoreChecks {
     static func checkBrokerFailurePrecedenceAndReceipts() async throws {
         let profile = SecretProfile(id: "sec_fixture", displayName: "GitHub", serviceType: .githubAPI, baseURL: "https://api.github.com", baseHost: "api.github.com", authType: .bearer, authHeaderName: nil)
         let runtime = CheckRuntime(profiles: [profile])
-        let broker = LocalBroker(vaultState: runtime, profiles: runtime, agents: runtime, exactRules: ExactRules(persistence: runtime), approvals: runtime, secrets: runtime, receipts: runtime, inFlight: runtime)
+        let lockedAttemptRecorder = LockedVaultAttemptRecorder()
+        let broker = LocalBroker(
+            vaultState: runtime,
+            profiles: runtime,
+            agents: runtime,
+            exactRules: ExactRules(persistence: runtime),
+            approvals: runtime,
+            secrets: runtime,
+            receipts: runtime,
+            inFlight: runtime,
+            lockedVaultAttemptHandler: { attempt in
+                await lockedAttemptRecorder.record(attempt)
+            }
+        )
         let peer = IPCPeer(uid: getuid(), gid: getgid(), pid: getpid(), executablePath: "/usr/bin/agent-secrets", signingStatus: .unsigned, bundleIdentifier: nil, teamIdentifier: nil, cdhash: nil)
         let identity = ProcessIdentity(pid: getpid(), parentPID: getppid(), uid: getuid(), executablePath: "/bin/zsh", signingStatus: .unsigned, bundleIdentifier: nil, teamIdentifier: nil, cdhash: nil, executableSHA256: "abc", fingerprintHash: "fixture-agent", displayName: "zsh", persistentRulesAllowed: true, reparented: false)
 
         await runtime.setLocked(true)
         let locked = await broker.handleCall(BrokerCallRequest(profile: profile.id, purpose: "List user", method: .GET, path: "/user"), peer: peer, identity: identity)
         try expect(locked.ok == false && locked.errorCode == .vaultLocked, "Locked call did not return VAULT_LOCKED")
+        let lockedAttempts = await lockedAttemptRecorder.snapshot()
+        try expect(lockedAttempts.count == 1, "Locked call should notify once")
+        try expect(lockedAttempts[0].agentDisplayName == "zsh", "Locked notification did not preserve agent display name")
+        try expect(lockedAttempts[0].agentFingerprintHash == "fixture-agent", "Locked notification did not preserve agent fingerprint")
+        switch lockedAttempts[0].target {
+        case .profileCall(let profileNameOrID, let method, let path):
+            try expect(profileNameOrID == profile.id, "Locked notification did not preserve requested profile")
+            try expect(method == .GET, "Locked notification did not preserve requested method")
+            try expect(path == "/user", "Locked notification did not preserve requested path")
+        default:
+            throw CheckFailure(description: "Locked profile call produced the wrong notification target kind")
+        }
         await runtime.setLocked(false)
 
         let unknown = await broker.handleCall(BrokerCallRequest(profile: "missing", purpose: "List user", method: .GET, path: "/user"), peer: peer, identity: identity)

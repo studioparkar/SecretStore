@@ -1,13 +1,7 @@
 import SwiftUI
 
 struct EraseAllDataSheet: View {
-    private static let confirmationPhrase = "ERASE AGENTSECRETS"
-    private static let erasedDataDescriptions = [
-        "API profiles and their Keychain-stored tokens",
-        "Secure-file encrypted blobs and their Keychain-held file keys",
-        "Saved exact rules, approval history, receipts, settings, app lock data, and Touch ID unlock data",
-        "The managed CLI in Application Support and the user shim if SecretStore created it"
-    ]
+    private static let confirmationPhrase = "DELETE"
 
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -17,19 +11,30 @@ struct EraseAllDataSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Erase all SecretStore data?")
-                .font(.title2.bold())
+            Label {
+                Text("Erase all SecretStore data?")
+                    .font(.title2.bold())
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.red)
+            }
 
-            Text("This is permanent and cannot be undone. It is different from deleting the app: it erases SecretStore’s local data stores from this Mac.")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "This is permanent and cannot be undone. It is different from deleting the app: it erases SecretStore’s local data stores from this Mac."
+            )
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Self.erasedDataDescriptions, id: \.self) { description in
-                    Label(description, systemImage: "minus.circle")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                erasedItem("API profiles and their Keychain-stored tokens")
+                erasedItem("Secure-file encrypted blobs and their Keychain-held file keys")
+                erasedItem(
+                    "Saved exact rules, approval history, receipts, settings, app lock data, and Touch ID unlock data"
+                )
+                #if !APP_STORE
+                    erasedItem("The managed CLI in the shared group container")
+                #endif
             }
 
             Text("To confirm, type \(Self.confirmationPhrase).")
@@ -55,6 +60,7 @@ struct EraseAllDataSheet: View {
                     erase()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(.red)
                 .disabled(confirmationText != Self.confirmationPhrase || isErasing)
                 .accessibilityLabel("Permanently erase all SecretStore data")
             }
@@ -62,6 +68,15 @@ struct EraseAllDataSheet: View {
         .padding(24)
         .frame(width: 560)
         .presentationSizing(.fitted)
+    }
+
+    private func erasedItem(_ description: String) -> some View {
+        Label {
+            Text(description).foregroundStyle(.secondary)
+        } icon: {
+            Image(systemName: "minus.circle").foregroundStyle(.red)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func erase() {

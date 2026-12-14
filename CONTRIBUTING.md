@@ -1,49 +1,34 @@
 # Contributing
 
-Thanks for helping improve SecretStore.
+Thanks for your interest in SecretStore.
 
-## Security-sensitive changes
+## Issues are welcome
 
-Changes to these areas require tests and careful review:
+Bug reports, documentation fixes and feature requests are welcome as [GitHub issues](https://github.com/studioparkar/SecretStore/issues/new/choose). Use the issue forms; they ask for the details we need.
 
-- IPC peer authentication
-- agent identity resolution
-- Keychain custody
-- secure-file encryption and operation execution
-- broker validation and error precedence
-- exact-rule matching
-- redaction
-- receipt writing
-- lock, pause, revoke, and in-flight rechecks
-- diagnostics export
+## Pull requests are not accepted for now
 
-Do not add secret export paths, dotenv writers, environment injection, browser extensions, cloud sync, telemetry, analytics, crash upload, or remote diagnostics.
+Please don't open pull requests. They will be closed without review. There are two reasons:
 
-## Local checks
+- **Licensing.** The repository is under FSL-1.1-ALv2, which converts each release to Apache-2.0 after two years, and the CLI and agent skill are under MIT. Accepting outside code would mean securing rights to ship it under all of those terms.
+- **Provenance.** The signed Mac App Store build is built from this code and sold by Studio Parkar. For now we want every line in that build to come from us, so its origin is clear.
 
-Run the narrow checks relevant to your change and, before opening a PR, run:
+If you have a fix, describe it in an issue, with a patch or snippet inline if that helps. We may write our own change based on it.
 
-```bash
-swift build
-swift run AgentSecretsCoreChecks
-```
+## Filing a good issue
 
-For packaging or CLI changes also run:
+- Search the existing issues first.
+- Give the SecretStore version and build from **Settings → Runtime Info**, your macOS version, and whether you use the Mac App Store build or a copy you built yourself (see [BUILDING.md](BUILDING.md)).
+- List the exact steps, what you expected and what happened instead.
+- For CLI problems, include the command you ran and the JSON output, with any sensitive values replaced. The `error_code` field is the most useful part.
+- Keep one problem per issue.
 
-```bash
-Scripts/package_app.sh
-Scripts/smoke_packaged_cli.sh
-Scripts/smoke_cli_parser.sh
-```
+## Never paste secrets
 
-## Coding style
+Do not put API tokens, passphrases, `.p8` or other private keys, Keychain items, `Authorization` headers or unredacted responses in an issue, comment or screenshot. Use throwaway test credentials when you reproduce a problem. We will never ask you for a real secret.
 
-- Prefer fail-closed behavior over fallback behavior.
-- Keep rules exact, never broad.
-- Keep agent-facing output redacted.
-- Keep receipts useful but free of raw secret material.
-- Avoid abstractions that obscure the security boundary.
+If you paste a secret by mistake, revoke it with the provider right away. Editing or deleting the comment does not remove it from everyone who already saw it.
 
-## Disclosure
+## Security reports
 
-If you believe you found a vulnerability, do not open a public issue first. See [SECURITY.md](SECURITY.md).
+Do not report vulnerabilities in public issues. Use GitHub's [private vulnerability reporting](https://github.com/studioparkar/SecretStore/security/advisories/new) as described in [SECURITY.md](SECURITY.md).

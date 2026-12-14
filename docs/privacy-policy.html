@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecretStore Privacy Policy</title>
+  <meta name="description" content="Privacy policy for SecretStore, the local credential firewall for AI agents.">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="mobile-topbar">
+    <strong>SecretStore Docs</strong>
+    <button class="menu-button" data-menu-button>Menu</button>
+  </div>
+  <div class="site-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">🔒</div>
+        <div>
+          <h1>SecretStore</h1>
+          <p>Local credential firewall</p>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <h2>Docs</h2>
+        <nav>
+          <a href="index.html">Overview</a>
+          <a href="getting-started.html">Getting started</a>
+          <a href="cli.html">CLI reference</a>
+          <a href="agent-skill.html">Agent skill</a>
+          <a href="secure-files.html">Secure file vault</a>
+          <a href="security-model.html">Security model</a>
+          <a href="troubleshooting.html">Troubleshooting</a>
+          <a class="active" href="privacy-policy.html">Privacy policy</a>
+        </nav>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="page">
+        <section class="hero">
+          <h1>Privacy policy</h1>
+          <p>Last updated: December 2026</p>
+          <p>SecretStore is a local macOS credential firewall. It stores secrets on your Mac, brokers approved HTTPS requests, redacts responses before returning them to agents, and writes local receipts for auditability.</p>
+        </section>
+
+        <section class="section">
+          <h2>What SecretStore stores locally</h2>
+          <div class="card">
+            <ul>
+              <li>API tokens in Apple Keychain.</li>
+              <li>App lock verifier and Touch ID unlock token in Keychain.</li>
+              <li>Secure-file blobs encrypted on disk with per-file keys stored in Keychain.</li>
+              <li>Metadata, exact rules, receipts, settings, and safe fingerprints in a local SQLite database under Application Support.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>What SecretStore does not collect</h2>
+          <div class="card">
+            <ul>
+              <li>SecretStore does not sync your vault to the cloud or send a copy to Studio Parkar.</li>
+              <li>SecretStore does not include analytics, telemetry, advertising SDKs, or tracking.</li>
+              <li>Studio Parkar does not sell or rent your personal data.</li>
+              <li>SecretStore does not store raw secrets in SQLite, UserDefaults, diagnostics bundles, or agent-facing output.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Brokered requests</h2>
+          <div class="card">
+            <p>When you test a credential or approve a request, SecretStore sends the request and authentication over HTTPS to the configured service. An exact rule can authorize repeat requests without another prompt. For App Store Connect, Apple receives a signed token, not your private key. Each destination handles requests under its own privacy policy. SecretStore filters responses before returning them to the agent.</p>
+            <p>The Mac App Store edition uses local icons. In standalone builds, viewing a profile can fetch an icon from its host and then its parent host. These automatic requests expose your IP address but send no vault credentials or cookies. Icons are cached on this Mac.</p>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Receipts and diagnostics</h2>
+          <div class="card">
+            <p>Local receipts can include the requesting app, session label, purpose and request path. Keep secrets out of those fields. Receipt cleanup defaults to 90 days and 10,000 entries. You can change both limits in Settings. Diagnostics are exported to a local file only at your request.</p>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>Your control</h2>
+          <div class="card">
+            <p>You can disable profiles, revoke saved exact rules, pause agent access, delete profiles and secure files, export redacted diagnostics, or erase all local SecretStore data from Settings.</p>
+            <p>Erasing the vault does not delete original imports, exported files or data held by services. To invalidate credentials, revoke them with the provider.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

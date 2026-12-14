@@ -1,6 +1,6 @@
 name: AgentSecrets
 options:
-  bundleIdPrefix: com.example.agentsecrets
+  bundleIdPrefix: com.studioparkar.agentsecrets
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -8,6 +8,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "26.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
     ENABLE_HARDENED_RUNTIME: "YES"
     CLANG_ENABLE_MODULES: "YES"
@@ -31,49 +33,98 @@ targets:
         OTHER_LDFLAGS:
           - "$(inherited)"
           - "-lsqlite3"
+      configs:
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
   AgentSecretsApp:
     type: application
     platform: macOS
     sources:
       - Sources/AgentSecretsApp
+      - path: skills
+        type: folder
+        buildPhase: resources
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     resources:
       - Sources/AppIcon-agent.icon
-      - skills
+      - Sources/AppIcon.xcassets
     dependencies:
       - target: AgentSecretsCore
       - target: agent-secrets
+        link: false
+        embed: false
     info:
       path: Resources/Packaging/AgentSecrets-Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: "© 2026 Studio Parkar. All rights reserved."
+        ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: Resources/Entitlements/AgentSecretsApp.entitlements
       properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - "ZS25A3DDRL.com.studioparkar.agentsecrets"
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-write: true
         keychain-access-groups:
-          - "$(AppIdentifierPrefix)com.example.agentsecrets"
+          - "$(AppIdentifierPrefix)com.studioparkar.agentsecrets"
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.agentsecrets
+        PRODUCT_BUNDLE_IDENTIFIER: com.studioparkar.agentsecrets
         PRODUCT_NAME: SecretStore
         EXECUTABLE_NAME: AgentSecretsApp
         INFOPLIST_KEY_CFBundleDisplayName: SecretStore
-        DEVELOPMENT_TEAM: YOURTEAMID
+        DEVELOPMENT_TEAM: ZS25A3DDRL
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: Apple Development
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-agent
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "YES"
+      configs:
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
     postBuildScripts:
-      - name: Embed agent-secrets CLI
+      - name: Generate app icon
         script: |
           set -euo pipefail
-          cli_src="${BUILT_PRODUCTS_DIR}/agent-secrets"
-          cli_dst="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/bin/agent-secrets"
-          mkdir -p "$(dirname "$cli_dst")"
-          ditto "$cli_src" "$cli_dst"
-          chmod 755 "$cli_dst"
+          icon_source="${SRCROOT}/Sources/AppIcon-agent.icon/Assets/secretstore-icon.png"
+          resources_dir="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          iconset_dir="${DERIVED_FILE_DIR}/AppIcon.iconset"
+          rm -rf "$iconset_dir"
+          mkdir -p "$iconset_dir" "$resources_dir"
+          sips -z 16 16 "$icon_source" --out "$iconset_dir/icon_16x16.png" >/dev/null
+          sips -z 32 32 "$icon_source" --out "$iconset_dir/icon_16x16@2x.png" >/dev/null
+          sips -z 32 32 "$icon_source" --out "$iconset_dir/icon_32x32.png" >/dev/null
+          sips -z 64 64 "$icon_source" --out "$iconset_dir/icon_32x32@2x.png" >/dev/null
+          sips -z 128 128 "$icon_source" --out "$iconset_dir/icon_128x128.png" >/dev/null
+          sips -z 256 256 "$icon_source" --out "$iconset_dir/icon_128x128@2x.png" >/dev/null
+          sips -z 256 256 "$icon_source" --out "$iconset_dir/icon_256x256.png" >/dev/null
+          sips -z 512 512 "$icon_source" --out "$iconset_dir/icon_256x256@2x.png" >/dev/null
+          sips -z 512 512 "$icon_source" --out "$iconset_dir/icon_512x512.png" >/dev/null
+          sips -z 1024 1024 "$icon_source" --out "$iconset_dir/icon_512x512@2x.png" >/dev/null
+          iconutil -c icns "$iconset_dir" -o "$resources_dir/AppIcon.icns"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile AppIcon" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}" >/dev/null 2>&1 || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+      - name: Embed agent-secrets CLI
+        inputFiles:
+          - "$(BUILT_PRODUCTS_DIR)/agent-secrets"
+        outputFiles:
+          - "$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/agent-secrets"
+        script: |
+          set -euo pipefail
+          resources_dir="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+          rm -f "$resources_dir/agent-secrets" "$resources_dir/bin/agent-secrets"
+          /usr/bin/install -m 755 "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
   agent-secrets:
     type: tool
     platform: macOS
     sources:
-      - Sources/AgentSecretsCLI
+      - path: Sources/AgentSecretsCLI
+        excludes:
+          - LICENSE
     dependencies:
       - target: AgentSecretsCore
     settings:
@@ -85,7 +136,9 @@ targets:
           - "$(inherited)"
           - "-parse-as-library"
         CODE_SIGNING_ALLOWED: YES
-        DEVELOPMENT_TEAM: YOURTEAMID
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        DEVELOPMENT_TEAM: ZS25A3DDRL
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: YES
         CODE_SIGN_IDENTITY: Apple Development
@@ -104,6 +157,9 @@ targets:
           - "$(inherited)"
           - "-parse-as-library"
         CODE_SIGNING_ALLOWED: NO
+      configs:
+        Release:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
 schemes:
   AgentSecretsApp:
     build:
@@ -112,6 +168,8 @@ schemes:
         agent-secrets: all
     run:
       config: Debug
+    archive:
+      config: Release
   AgentSecretsCoreChecks:
     build:
       targets:

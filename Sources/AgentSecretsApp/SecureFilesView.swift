@@ -14,37 +14,77 @@ struct SecureFilesView: View {
 
     var body: some View {
         HSplitView {
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 if !model.secureFilesDueForRotation.isEmpty {
                     RotationReminderBanner(text: model.rotationSummaryText)
                 }
-                HStack {
-                    TextField("Search secure files", text: $model.secureFileFilter)
-                        .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel("Search secure files")
-                    Button("Import File") { isImportPresented = true }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityLabel("Import secure file")
-                    if !model.legacyDemoSecureFiles.isEmpty {
-                        Button("Remove Demo Files", role: .destructive) {
-                            model.removeLegacyDemoSecureFiles()
+
+                VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                    HStack(alignment: .center, spacing: Theme.Spacing.md) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                            Text("Secure Files")
+                                .font(.title2.weight(.semibold))
+                            Text("P8, PEM, and service-account material")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
-                        .accessibilityLabel("Remove old demo secure files")
+
+                        Spacer()
+
+                        HStack(spacing: Theme.Spacing.sm) {
+                            if !model.legacyDemoSecureFiles.isEmpty {
+                                Button("Remove Demo Files", role: .destructive) {
+                                    model.removeLegacyDemoSecureFiles()
+                                }
+                                .accessibilityLabel("Remove old demo secure files")
+                            }
+
+                            Button("Import File") { isImportPresented = true }
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityLabel("Import secure file")
+                        }
                     }
+
+                    HStack(spacing: Theme.Spacing.sm) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+
+                        TextField("Search secure files", text: $model.secureFileFilter)
+                            .textFieldStyle(.plain)
+                            .accessibilityLabel("Search secure files")
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 10)
+                    .background(
+                        Theme.insetSurface,
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                    )
                 }
-                .padding()
+                .padding(Theme.Spacing.lg)
 
                 if model.filteredSecureFiles.isEmpty {
                     ContentUnavailableView {
                         Label("No secure files", systemImage: "doc.badge.plus")
                     } description: {
-                        Text("Import .p8, PEM, or service-account files so agents can use them through approved brokered operations without seeing raw bytes.")
+                        Text(
+                            "Import .p8, PEM, or service-account files so agents can use them through approved brokered operations without seeing raw bytes."
+                        )
                     } actions: {
                         Button("Import your first secure file") { isImportPresented = true }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.paneBackground)
                 } else {
                     List(model.filteredSecureFiles, selection: $model.secureFileSelection) { file in
                         SecureFileRow(file: file)
+                            .listRowInsets(
+                                EdgeInsets(
+                                    top: 4, leading: Theme.Spacing.md, bottom: 4,
+                                    trailing: Theme.Spacing.md)
+                            )
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                             .contextMenu {
                                 Button("Edit Details") { editingFile = file }
                                 Button("Replace File") { replacingFile = file }
@@ -54,18 +94,23 @@ struct SecureFilesView: View {
                                     Button("Disable File") { model.disableSecureFile(file) }
                                 }
                                 Divider()
-                                Button("Delete File", role: .destructive) { filePendingDeletion = file }
+                                Button("Delete File", role: .destructive) {
+                                    filePendingDeletion = file
+                                }
                             }
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(Theme.paneBackground)
                     .accessibilityLabel("Secure file list")
                 }
             }
             .frame(minWidth: 280, idealWidth: 360, maxWidth: 440, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .premiumPane()
             .overlay {
                 if isVaultDropTargeted {
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                        .strokeBorder(Theme.primaryAccent, lineWidth: 2)
                         .padding(4)
                         .allowsHitTesting(false)
                 }
@@ -75,11 +120,15 @@ struct SecureFilesView: View {
             }
 
             if let file = model.selectedSecureFile {
-                SecureFileDetailView(file: file, replaceAction: {
-                    replacingFile = file
-                }, editAction: {
-                    editingFile = file
-                })
+                SecureFileDetailView(
+                    file: file,
+                    replaceAction: {
+                        replacingFile = file
+                    },
+                    editAction: {
+                        editingFile = file
+                    }
+                )
                 .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ContentUnavailableView("Select a secure file", systemImage: "doc.text.viewfinder")
@@ -100,27 +149,36 @@ struct SecureFilesView: View {
                 .environmentObject(model)
         }
         .sheet(item: $droppedImport) { dropped in
-            SecureFileImportSheet(fileToReplace: nil, initialSource: .dropped(dropped.material), initialMaterialType: dropped.materialType)
-                .environmentObject(model)
+            SecureFileImportSheet(
+                fileToReplace: nil, initialSource: .dropped(dropped.material),
+                initialMaterialType: dropped.materialType
+            )
+            .environmentObject(model)
         }
-        .alert("Can't import file", isPresented: Binding(
-            get: { dropErrorMessage != nil },
-            set: { isPresented in
-                if !isPresented { dropErrorMessage = nil }
-            }
-        )) {
+        .alert(
+            "Can't import file",
+            isPresented: Binding(
+                get: { dropErrorMessage != nil },
+                set: { isPresented in
+                    if !isPresented { dropErrorMessage = nil }
+                }
+            )
+        ) {
             Button("OK", role: .cancel) { dropErrorMessage = nil }
         } message: {
             Text(dropErrorMessage ?? "")
         }
-        .confirmationDialog("Delete this secure file?", isPresented: Binding(
-            get: { filePendingDeletion != nil },
-            set: { isPresented in
-                if !isPresented {
-                    filePendingDeletion = nil
+        .confirmationDialog(
+            "Delete this secure file?",
+            isPresented: Binding(
+                get: { filePendingDeletion != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        filePendingDeletion = nil
+                    }
                 }
-            }
-        )) {
+            )
+        ) {
             if let file = filePendingDeletion {
                 Button("Delete File", role: .destructive) {
                     model.deleteSecureFile(file)
@@ -131,7 +189,9 @@ struct SecureFilesView: View {
                 filePendingDeletion = nil
             }
         } message: {
-            Text("This removes the encrypted blob, deletes the Keychain-held file key, and revokes operation rules.")
+            Text(
+                "This removes the encrypted blob, deletes the Keychain-held file key, and revokes operation rules."
+            )
         }
     }
 
@@ -151,8 +211,12 @@ struct SecureFilesView: View {
     private func applyVaultDropOutcome(_ outcome: SecureFileDropOutcome) {
         switch outcome {
         case .material(let material):
-            guard let materialType = SecureFileMaterialCatalog.detectMaterialType(filename: material.name, data: material.data) else {
-                dropErrorMessage = "Unsupported file. Drop a .p8, PEM, or service-account JSON file."
+            guard
+                let materialType = SecureFileMaterialCatalog.detectMaterialType(
+                    filename: material.name, data: material.data)
+            else {
+                dropErrorMessage =
+                    "Unsupported file. Drop a .p8, PEM, or service-account JSON file."
                 return
             }
             droppedImport = DroppedSecureFileImport(material: material, materialType: materialType)
@@ -179,37 +243,47 @@ private struct SecureFileRow: View {
     private var rotationStatus: String {
         rotationStatusText(
             state: rotationState,
-            nextRotationDate: RotationReminderPolicy.nextRotationDate(lastRotatedAt: file.lastRotatedAt, intervalDays: file.rotationIntervalDays),
+            nextRotationDate: RotationReminderPolicy.nextRotationDate(
+                lastRotatedAt: file.lastRotatedAt, intervalDays: file.rotationIntervalDays),
             snoozedUntil: file.rotationSnoozedUntil
         )
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        HStack(alignment: .center, spacing: Theme.Spacing.md) {
+            ZStack {
+                RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+                    .fill(Theme.primaryAccent.opacity(0.16))
+                Image(systemName: "doc.text.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.primaryAccent)
+            }
+            .frame(width: 34, height: 34)
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(file.displayName)
                     .font(.headline)
-                Spacer()
-                StatusBadge(status: file.status)
+                    .lineLimit(1)
+
+                Text("\(materialTypeDisplay) • v\(file.version) • \(rotationStatus)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { fileMetadata }
-                VStack(alignment: .leading, spacing: 2) { fileMetadata }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+
+            Spacer(minLength: Theme.Spacing.sm)
+
+            StatusBadge(status: file.status)
         }
-        .padding(.vertical, 4)
+        .premiumListRow(isSelected: model.secureFileSelection == file.id)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(file.displayName), \(file.materialType.rawValue), version \(file.version), status \(file.status.rawValue), \(rotationStatus)")
+        .accessibilityLabel(
+            "\(file.displayName), \(file.materialType.rawValue), version \(file.version), status \(file.status.rawValue), \(rotationStatus)"
+        )
     }
 
-    @ViewBuilder
-    private var fileMetadata: some View {
-        Text(file.materialType.rawValue.replacing("_", with: " ").capitalized)
-        Text("v\(file.version)")
-        Text(String(file.sha256.prefix(12)))
-        Text(file.lastUsedAt.map(dateTime) ?? "Never used")
-        Text(rotationStatus)
+    private var materialTypeDisplay: String {
+        file.materialType.rawValue.replacingOccurrences(of: "_", with: " ").capitalized
     }
 }

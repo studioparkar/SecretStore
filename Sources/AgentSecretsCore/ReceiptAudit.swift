@@ -12,28 +12,58 @@ public struct ReceiptAudit: Sendable {
         self.writer = writer
     }
 
-    @discardableResult
-    public func recordProfileTokenRotated(profile: SecretProfile, requestedAt: Date = Date()) async throws -> String {
-        try await persist(Self.makeProfileTokenRotated(profile: profile), targetKind: .profile, agent: nil, requestContext: nil, requestedAt: requestedAt)
+    func markReceiptBlocked(id: String, reason: InFlightBlockReason) async throws {
+        try await writer.markReceiptBlocked(id: id, reason: reason)
+    }
+
+    func markReceiptFailed(id: String, code: AgentSecretsErrorCode) async throws {
+        try await writer.markReceiptFailed(id: id, code: code)
     }
 
     @discardableResult
-    public func recordProfileDeleted(profile: SecretProfile, requestedAt: Date = Date()) async throws -> String {
-        try await persist(Self.makeProfileDeleted(profile: profile), targetKind: .profile, agent: nil, requestContext: nil, requestedAt: requestedAt)
+    public func recordProfileTokenRotated(profile: SecretProfile, requestedAt: Date = Date())
+        async throws -> String
+    {
+        try await persist(
+            Self.makeProfileTokenRotated(profile: profile), targetKind: .profile, agent: nil,
+            requestContext: nil, requestedAt: requestedAt)
     }
 
     @discardableResult
-    public func recordProfileRulesRevoked(profile: SecretProfile?, fallbackSecretID: String? = nil, linkedRuleID: String?, requestedAt: Date = Date()) async throws -> String {
-        try await persist(Self.makeProfileRuleRevoked(profile: profile, fallbackSecretID: fallbackSecretID, linkedRuleID: linkedRuleID), targetKind: .profile, agent: nil, requestContext: nil, requestedAt: requestedAt)
+    public func recordProfileDeleted(profile: SecretProfile, requestedAt: Date = Date())
+        async throws -> String
+    {
+        try await persist(
+            Self.makeProfileDeleted(profile: profile), targetKind: .profile, agent: nil,
+            requestContext: nil, requestedAt: requestedAt)
     }
 
     @discardableResult
-    public func recordAgentRulesRevoked(agent: AgentProfile, requestedAt: Date = Date()) async throws -> String {
-        try await persist(Self.makeAgentRulesRevoked(agent: agent), targetKind: .profile, agent: agent, requestContext: nil, requestedAt: requestedAt)
+    public func recordProfileRulesRevoked(
+        profile: SecretProfile?, fallbackSecretID: String? = nil, linkedRuleID: String?,
+        requestedAt: Date = Date()
+    ) async throws -> String {
+        try await persist(
+            Self.makeProfileRuleRevoked(
+                profile: profile, fallbackSecretID: fallbackSecretID, linkedRuleID: linkedRuleID),
+            targetKind: .profile, agent: nil, requestContext: nil, requestedAt: requestedAt)
     }
 
     @discardableResult
-    public func recordProfileTest(profile: SecretProfile, path: String, decision: Decision, resultStatus: Int? = nil, errorCode: AgentSecretsErrorCode? = nil, responseBodyBytes: Int = 0, redirectCount: Int = 0, finalHost: String? = nil, requestedAt: Date = Date()) async throws -> String {
+    public func recordAgentRulesRevoked(agent: AgentProfile, requestedAt: Date = Date())
+        async throws -> String
+    {
+        try await persist(
+            Self.makeAgentRulesRevoked(agent: agent), targetKind: .profile, agent: agent,
+            requestContext: nil, requestedAt: requestedAt)
+    }
+
+    @discardableResult
+    public func recordProfileTest(
+        profile: SecretProfile, path: String, decision: Decision, resultStatus: Int? = nil,
+        errorCode: AgentSecretsErrorCode? = nil, responseBodyBytes: Int = 0, redirectCount: Int = 0,
+        finalHost: String? = nil, requestedAt: Date = Date()
+    ) async throws -> String {
         try await persist(
             Self.makeProfileTest(
                 profile: profile,
@@ -53,13 +83,25 @@ public struct ReceiptAudit: Sendable {
     }
 
     @discardableResult
-    public func recordSecureFileMutation(source: ReceiptSource, file: SecureFileRecord, purpose: String, requestedAt: Date = Date()) async throws -> String {
-        try await persist(Self.makeSecureFileMutation(source: source, file: file, purpose: purpose), targetKind: .secureFile, agent: nil, requestContext: nil, requestedAt: requestedAt)
+    public func recordSecureFileMutation(
+        source: ReceiptSource, file: SecureFileRecord, purpose: String, requestedAt: Date = Date()
+    ) async throws -> String {
+        try await persist(
+            Self.makeSecureFileMutation(source: source, file: file, purpose: purpose),
+            targetKind: .secureFile, agent: nil, requestContext: nil, requestedAt: requestedAt)
     }
 
     @discardableResult
-    public func recordSystemEvent(decision: Decision, errorCode: AgentSecretsErrorCode?, source: ReceiptSource = .systemBlock, purpose: String? = nil, displayName: String? = nil, redactionStatus: RedactionStatus = .notApplicable, requestedAt: Date = Date()) async throws -> String {
-        try await persist(Self.makeSystemEvent(decision: decision, errorCode: errorCode, source: source, purpose: purpose, displayName: displayName, redactionStatus: redactionStatus), targetKind: .profile, agent: nil, requestContext: nil, requestedAt: requestedAt)
+    public func recordSystemEvent(
+        decision: Decision, errorCode: AgentSecretsErrorCode?, source: ReceiptSource = .systemBlock,
+        purpose: String? = nil, displayName: String? = nil,
+        redactionStatus: RedactionStatus = .notApplicable, requestedAt: Date = Date()
+    ) async throws -> String {
+        try await persist(
+            Self.makeSystemEvent(
+                decision: decision, errorCode: errorCode, source: source, purpose: purpose,
+                displayName: displayName, redactionStatus: redactionStatus), targetKind: .profile,
+            agent: nil, requestContext: nil, requestedAt: requestedAt)
     }
 
     private static func makeProfileTokenRotated(profile: SecretProfile) -> Receipt {
@@ -70,7 +112,9 @@ public struct ReceiptAudit: Sendable {
         profileMutationReceipt(source: .profileDelete, profile: profile, purpose: "Profile deleted")
     }
 
-    private static func makeProfileRuleRevoked(profile: SecretProfile?, fallbackSecretID: String? = nil, linkedRuleID: String?) -> Receipt {
+    private static func makeProfileRuleRevoked(
+        profile: SecretProfile?, fallbackSecretID: String? = nil, linkedRuleID: String?
+    ) -> Receipt {
         Receipt(
             source: .ruleRevoke,
             agentID: nil,
@@ -113,7 +157,11 @@ public struct ReceiptAudit: Sendable {
         )
     }
 
-    private static func makeProfileTest(profile: SecretProfile, path: String, decision: Decision, resultStatus: Int? = nil, errorCode: AgentSecretsErrorCode? = nil, responseBodyBytes: Int = 0, redirectCount: Int = 0, finalHost: String? = nil) -> Receipt {
+    private static func makeProfileTest(
+        profile: SecretProfile, path: String, decision: Decision, resultStatus: Int? = nil,
+        errorCode: AgentSecretsErrorCode? = nil, responseBodyBytes: Int = 0, redirectCount: Int = 0,
+        finalHost: String? = nil
+    ) -> Receipt {
         Receipt(
             source: .userTest,
             agentID: nil,
@@ -138,7 +186,9 @@ public struct ReceiptAudit: Sendable {
         )
     }
 
-    private static func makeSecureFileMutation(source: ReceiptSource, file: SecureFileRecord, purpose: String) -> Receipt {
+    private static func makeSecureFileMutation(
+        source: ReceiptSource, file: SecureFileRecord, purpose: String
+    ) -> Receipt {
         Receipt(
             source: source,
             agentID: nil,
@@ -163,7 +213,11 @@ public struct ReceiptAudit: Sendable {
         )
     }
 
-    private static func makeSystemEvent(decision: Decision, errorCode: AgentSecretsErrorCode?, source: ReceiptSource = .systemBlock, purpose: String? = nil, displayName: String? = nil, redactionStatus: RedactionStatus = .notApplicable) -> Receipt {
+    private static func makeSystemEvent(
+        decision: Decision, errorCode: AgentSecretsErrorCode?, source: ReceiptSource = .systemBlock,
+        purpose: String? = nil, displayName: String? = nil,
+        redactionStatus: RedactionStatus = .notApplicable
+    ) -> Receipt {
         Receipt(
             source: source,
             agentID: nil,
@@ -184,7 +238,9 @@ public struct ReceiptAudit: Sendable {
         )
     }
 
-    private static func profileMutationReceipt(source: ReceiptSource, profile: SecretProfile, purpose: String) -> Receipt {
+    private static func profileMutationReceipt(
+        source: ReceiptSource, profile: SecretProfile, purpose: String
+    ) -> Receipt {
         Receipt(
             source: source,
             agentID: nil,
@@ -204,7 +260,6 @@ public struct ReceiptAudit: Sendable {
             targetKind: .profile
         )
     }
-
 
     func recordProfileFailure(
         source: ReceiptSource,
@@ -227,9 +282,13 @@ public struct ReceiptAudit: Sendable {
             descriptor: nil,
             purpose: purpose,
             body: body,
-            outcome: .failure(code: code, decision: decision, approvalType: approvalType, linkedRuleID: linkedRuleID)
+            outcome: .failure(
+                code: code, decision: decision, approvalType: approvalType,
+                linkedRuleID: linkedRuleID)
         )
-        return try await persist(receipt, targetKind: .profile, agent: agent, requestContext: request.requestContext, requestedAt: requestedAt)
+        return try await persist(
+            receipt, targetKind: .profile, agent: agent, requestContext: request.requestContext,
+            requestedAt: requestedAt)
     }
 
     func recordProfileBlockedInFlight(
@@ -243,7 +302,7 @@ public struct ReceiptAudit: Sendable {
         approvalType: ApprovalType,
         linkedRuleID: String?,
         blockReason: InFlightBlockReason,
-        http: BrokerHTTPResult,
+        http: BrokerHTTPResult?,
         requestedAt: Date = Date.now
     ) async throws -> String {
         let receipt = profileReceipt(
@@ -258,11 +317,13 @@ public struct ReceiptAudit: Sendable {
                 approvalType: approvalType,
                 linkedRuleID: linkedRuleID,
                 blockReason: blockReason,
-                redirectCount: http.redirectCount,
-                finalHost: http.finalHost
+                redirectCount: http?.redirectCount ?? 0,
+                finalHost: http?.finalHost
             )
         )
-        return try await persist(receipt, targetKind: .profile, agent: agent, requestContext: request.requestContext, requestedAt: requestedAt)
+        return try await persist(
+            receipt, targetKind: .profile, agent: agent, requestContext: request.requestContext,
+            requestedAt: requestedAt)
     }
 
     func recordProfileSuccess(
@@ -279,6 +340,7 @@ public struct ReceiptAudit: Sendable {
         redactionStatus: RedactionStatus,
         redactionApplied: Bool,
         redactionReplacements: Int,
+        redactionContext: RedactionContext? = nil,
         requestedAt: Date = Date.now
     ) async throws -> String {
         let receipt = profileReceipt(
@@ -301,7 +363,9 @@ public struct ReceiptAudit: Sendable {
                 finalHost: http.finalHost
             )
         )
-        return try await persist(receipt, targetKind: .profile, agent: agent, requestContext: request.requestContext, requestedAt: requestedAt)
+        return try await persist(
+            receipt, targetKind: .profile, agent: agent, requestContext: request.requestContext,
+            requestedAt: requestedAt, redactionContext: redactionContext)
     }
 
     func recordSecureFileFailure(
@@ -326,9 +390,13 @@ public struct ReceiptAudit: Sendable {
             descriptor: descriptor,
             purpose: purpose,
             body: body,
-            outcome: .failure(code: code, decision: decision, approvalType: approvalType, linkedRuleID: linkedRuleID)
+            outcome: .failure(
+                code: code, decision: decision, approvalType: approvalType,
+                linkedRuleID: linkedRuleID)
         )
-        return try await persist(receipt, targetKind: .secureFile, agent: agent, requestContext: request.requestContext, requestedAt: requestedAt)
+        return try await persist(
+            receipt, targetKind: .secureFile, agent: agent, requestContext: request.requestContext,
+            requestedAt: requestedAt)
     }
 
     func recordSecureFileBlockedInFlight(
@@ -342,7 +410,7 @@ public struct ReceiptAudit: Sendable {
         approvalType: ApprovalType,
         linkedRuleID: String?,
         blockReason: InFlightBlockReason,
-        operationResult: SecureFileOperationExecutionResult,
+        operationResult: SecureFileOperationExecutionResult?,
         requestedAt: Date = Date.now
     ) async throws -> String {
         let receipt = secureFileReceipt(
@@ -357,11 +425,13 @@ public struct ReceiptAudit: Sendable {
                 approvalType: approvalType,
                 linkedRuleID: linkedRuleID,
                 blockReason: blockReason,
-                redirectCount: operationResult.redirectCount,
-                finalHost: operationResult.finalHost
+                redirectCount: operationResult?.redirectCount ?? 0,
+                finalHost: operationResult?.finalHost
             )
         )
-        return try await persist(receipt, targetKind: .secureFile, agent: agent, requestContext: request.requestContext, requestedAt: requestedAt)
+        return try await persist(
+            receipt, targetKind: .secureFile, agent: agent, requestContext: request.requestContext,
+            requestedAt: requestedAt)
     }
 
     func recordSecureFileSuccess(
@@ -378,6 +448,7 @@ public struct ReceiptAudit: Sendable {
         redactionStatus: RedactionStatus,
         redactionApplied: Bool,
         redactionReplacements: Int,
+        redactionContext: RedactionContext? = nil,
         requestedAt: Date = Date.now
     ) async throws -> String {
         let receipt = secureFileReceipt(
@@ -401,7 +472,9 @@ public struct ReceiptAudit: Sendable {
                 derivedCredentialReturned: operationResult.derivedCredentialReturned
             )
         )
-        return try await persist(receipt, targetKind: .secureFile, agent: agent, requestContext: request.requestContext, requestedAt: requestedAt)
+        return try await persist(
+            receipt, targetKind: .secureFile, agent: agent, requestContext: request.requestContext,
+            requestedAt: requestedAt, redactionContext: redactionContext)
     }
 
     private func profileReceipt(
@@ -489,11 +562,54 @@ public struct ReceiptAudit: Sendable {
         )
     }
 
-    private func persist(_ receipt: Receipt, targetKind: SecureFileTargetKind, agent: AgentProfile?, requestContext: RequestContext?, requestedAt: Date) async throws -> String {
+    private func persist(
+        _ receipt: Receipt, targetKind: SecureFileTargetKind, agent: AgentProfile?,
+        requestContext: RequestContext?, requestedAt: Date,
+        redactionContext: RedactionContext? = nil
+    ) async throws -> String {
         var auditedReceipt = receipt
         normalizeTargetFields(&auditedReceipt, targetKind: targetKind)
-        enrichAgentSnapshot(&auditedReceipt, agent: agent)
-        enrichRequestContext(&auditedReceipt, requestContext: requestContext)
+        // Public fingerprint operations have no credential context. A supplied context
+        // that cannot be checked, however, must drop all free-form metadata.
+        let candidates: [String]? =
+            if receipt.errorCode == .redactionFailed || receipt.redactionStatus == .failed {
+                nil
+            } else if let redactionContext {
+                try? Redactor.candidates(for: redactionContext.secrets)
+            } else {
+                []
+            }
+        func sanitize(_ value: String?) -> String? {
+            guard let value, let candidates else { return nil }
+            let cleaned = Redactor.sanitizeMetadata(value)
+            guard cleaned != Redactor.replacement else { return cleaned }
+            for candidate in candidates {
+                if value.range(of: candidate, options: .literal) != nil
+                    || (cleaned != value && cleaned.range(of: candidate, options: .literal) != nil)
+                {
+                    return Redactor.replacement
+                }
+            }
+            return cleaned
+        }
+        let context = try? requestContext?.validated()
+        auditedReceipt.agentFingerprintHashSnapshot = agent?.fingerprintHash
+        auditedReceipt.agentDisplayNameSnapshot = sanitize(agent?.displayName)
+        auditedReceipt.agentExecutablePathSnapshot = sanitize(agent?.executablePath)
+        auditedReceipt.harnessName = sanitize(context?.harnessName)
+        auditedReceipt.harnessSessionID = sanitize(context?.harnessSessionID)
+        auditedReceipt.secretDisplayNameSnapshot = sanitize(
+            auditedReceipt.secretDisplayNameSnapshot)
+        auditedReceipt.secureFileDisplayNameSnapshot = sanitize(
+            auditedReceipt.secureFileDisplayNameSnapshot)
+        auditedReceipt.baseHost = sanitize(auditedReceipt.baseHost)
+        auditedReceipt.finalHost = sanitize(auditedReceipt.finalHost)
+        auditedReceipt.exactPath = sanitize(auditedReceipt.exactPath)
+        auditedReceipt.purpose = sanitize(auditedReceipt.purpose)
+        if auditedReceipt.errorCode == .redactionFailed {
+            auditedReceipt.decision = .failed
+            auditedReceipt.redactionStatus = .failed
+        }
         auditedReceipt.requestedAt = auditedReceipt.requestedAt ?? requestedAt
         try await writer.writeReceipt(auditedReceipt)
         return auditedReceipt.id
@@ -518,28 +634,12 @@ public struct ReceiptAudit: Sendable {
         }
     }
 
-    private func enrichAgentSnapshot(_ receipt: inout Receipt, agent: AgentProfile?) {
-        guard let agent else { return }
-        receipt.agentDisplayNameSnapshot = agent.displayName
-        receipt.agentExecutablePathSnapshot = agent.executablePath
-        receipt.agentFingerprintHashSnapshot = agent.fingerprintHash
-    }
-
-    private func enrichRequestContext(_ receipt: inout Receipt, requestContext: RequestContext?) {
-        guard let context = try? requestContext?.validated() else { return }
-        receipt.harnessName = context.harnessName
-        receipt.harnessSessionID = context.harnessSessionID
-    }
-
-    private static func failureRedactionStatus(for code: AgentSecretsErrorCode) -> RedactionStatus {
-        code == .redactionFailed ? .failed : .notApplicable
-    }
-
     static func decision(for code: AgentSecretsErrorCode) -> Decision {
         switch code {
         case .approvalDenied, .approvalTimeout:
             .denied
-        case .networkError, .responseTooLarge, .unsupportedResponseType, .redactionFailed, .internalError:
+        case .networkError, .responseTooLarge, .unsupportedResponseType, .redactionFailed,
+            .internalError:
             .failed
         default:
             .blocked
@@ -562,14 +662,17 @@ public struct ReceiptAudit: Sendable {
         var finalHost: String?
         var derivedCredentialReturned: Bool
 
-        static func failure(code: AgentSecretsErrorCode, decision: Decision?, approvalType: ApprovalType?, linkedRuleID: String?) -> Outcome {
+        static func failure(
+            code: AgentSecretsErrorCode, decision: Decision?, approvalType: ApprovalType?,
+            linkedRuleID: String?
+        ) -> Outcome {
             Outcome(
                 decision: decision ?? ReceiptAudit.decision(for: code),
                 approvalType: approvalType,
                 resultStatus: nil,
                 errorCode: code,
                 responseBodyBytes: 0,
-                redactionStatus: ReceiptAudit.failureRedactionStatus(for: code),
+                redactionStatus: .notApplicable,
                 redactionApplied: false,
                 redactionReplacements: 0,
                 linkedRuleID: linkedRuleID,
@@ -581,7 +684,10 @@ public struct ReceiptAudit: Sendable {
             )
         }
 
-        static func blockedInFlight(approvalType: ApprovalType, linkedRuleID: String?, blockReason: InFlightBlockReason, redirectCount: Int, finalHost: String?) -> Outcome {
+        static func blockedInFlight(
+            approvalType: ApprovalType, linkedRuleID: String?, blockReason: InFlightBlockReason,
+            redirectCount: Int, finalHost: String?
+        ) -> Outcome {
             Outcome(
                 decision: .blocked,
                 approvalType: approvalType,

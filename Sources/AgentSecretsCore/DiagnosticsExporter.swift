@@ -27,7 +27,10 @@ public actor DiagnosticsExporter {
         self.encoder = encoder
     }
 
-    public func export(to selectedURL: URL, metadataStore: MetadataStore = .shared, appVersion: String? = nil, now: Date = Date()) async throws -> DiagnosticsExportResult {
+    public func export(
+        to selectedURL: URL, metadataStore: MetadataStore = .shared, appVersion: String? = nil,
+        now: Date = Date()
+    ) async throws -> DiagnosticsExportResult {
         guard selectedURL.isFileURL else { throw DiagnosticsExportError.refusedFileURL }
         let exportURL = selectedURL
         if fileManager.fileExists(atPath: exportURL.path) {
@@ -46,12 +49,15 @@ public actor DiagnosticsExporter {
         let settings = redactedSettings(storedSettings)
         let errorCounts = aggregateErrorCounts(receipts)
         let diagnostics = DiagnosticsSummary(
-            appVersion: DiagnosticsRedactor.clean(appVersion ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"),
-            cliVersion: DiagnosticsRedactor.clean(AgentSecretsConstants.cliVersion),
+            appVersion: Redactor.diagnosticVersion(
+                appVersion ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+                    ?? "unknown"),
+            cliVersion: Redactor.diagnosticVersion(AgentSecretsConstants.cliVersion),
             protocolVersion: AgentSecretsConstants.protocolVersion,
-            macOSVersion: DiagnosticsRedactor.clean(ProcessInfo.processInfo.operatingSystemVersionString),
+            macOSVersion: Redactor.sanitizeMetadata(
+                ProcessInfo.processInfo.operatingSystemVersionString),
             databaseSchemaVersion: try await metadataStore.schemaVersion(),
-            exportedAt: DiagnosticsRedactor.clean(DateCoding.string(now)),
+            exportedAt: DateCoding.string(now),
             settings: settings,
             aggregateErrorCodeCounts: errorCounts
         )
@@ -66,7 +72,9 @@ public actor DiagnosticsExporter {
         try writeJSON(agents, to: agentsURL)
         try writeNDJSON(receipts, to: receiptsURL)
 
-        return DiagnosticsExportResult(directoryURL: exportURL, fileURLs: [diagnosticsURL, profilesURL, agentsURL, receiptsURL])
+        return DiagnosticsExportResult(
+            directoryURL: exportURL,
+            fileURLs: [diagnosticsURL, profilesURL, agentsURL, receiptsURL])
     }
 
     private func writeJSON<T: Encodable>(_ value: T, to url: URL) throws {
@@ -85,14 +93,25 @@ public actor DiagnosticsExporter {
     }
 
     private func redactedSettings(_ settings: [String: String]) -> [String: String] {
-        let forbiddenFragments = ["passphrase", "verifier", "salt", "keychain", "secret", "token", "biometric", "touchid", "touch_id", "localauthentication"]
-        var output: [String: String] = [:]
-        for (key, value) in settings {
-            let lower = key.lowercased()
-            if forbiddenFragments.contains(where: { lower.contains($0) }) { continue }
-            output[DiagnosticsRedactor.clean(key)] = DiagnosticsRedactor.clean(value)
+        // Settings is an open key/value store. Export only known preferences with valid values.
+        settings.filter { key, value in
+            switch key {
+            case "global_paused", "onboarding_completed", "allow_profile_discovery_while_locked",
+                "notify_on_locked_vault_attempt":
+                return value == "true" || value == "false"
+            case "lock_timeout_minutes":
+                return ["5", "10", "30", "60"].contains(value)
+            case "receipt_retention_days":
+                return ["30", "90", "180", "365"].contains(value)
+            case "receipt_max_rows":
+                return ["1000", "10000", "50000"].contains(value)
+            case "default_rotation_interval_days":
+                let days = RotationReminderPolicy.defaultIntervalDays(fromStoredValue: value)
+                return value == RotationReminderPolicy.storedSettingValue(for: days)
+            default:
+                return false
+            }
         }
-        return output
     }
 
     private func aggregateErrorCounts(_ receipts: [ReceiptRedacted]) -> [String: Int] {
@@ -127,11 +146,11 @@ private struct DiagnosticsSummary: Codable, Sendable {
     }
 }
 
+// Never export arbitrary labels, paths, hosts, or receipt snapshots. Even a short,
+// unmarked credential in a legacy row cannot be recognized without opening the vault.
 private struct ProfileRedacted: Codable, Sendable {
     var id: String
-    var displayName: String
     var serviceType: String
-    var baseHost: String
     var status: String
     var tokenVersion: Int
     var createdAt: String
@@ -139,22 +158,18 @@ private struct ProfileRedacted: Codable, Sendable {
     var lastUsedAt: String?
 
     init(profile: SecretProfile) {
-        id = DiagnosticsRedactor.clean(profile.id)
-        displayName = DiagnosticsRedactor.clean(profile.displayName)
-        serviceType = DiagnosticsRedactor.clean(profile.serviceType.rawValue)
-        baseHost = DiagnosticsRedactor.clean(profile.baseHost)
-        status = DiagnosticsRedactor.clean(profile.status.rawValue)
+        id = Redactor.diagnosticID(profile.id)
+        serviceType = profile.serviceType.rawValue
+        status = profile.status.rawValue
         tokenVersion = profile.tokenVersion
-        createdAt = DiagnosticsRedactor.clean(DateCoding.string(profile.createdAt))
-        updatedAt = DiagnosticsRedactor.clean(DateCoding.string(profile.updatedAt))
-        lastUsedAt = profile.lastUsedAt.map { DiagnosticsRedactor.clean(DateCoding.string($0)) }
+        createdAt = DateCoding.string(profile.createdAt)
+        updatedAt = DateCoding.string(profile.updatedAt)
+        lastUsedAt = profile.lastUsedAt.map(DateCoding.string)
     }
 
     enum CodingKeys: String, CodingKey {
         case id
-        case displayName = "display_name"
         case serviceType = "service_type"
-        case baseHost = "base_host"
         case status
         case tokenVersion = "token_version"
         case createdAt = "created_at"
@@ -165,32 +180,20 @@ private struct ProfileRedacted: Codable, Sendable {
 
 private struct AgentRedacted: Codable, Sendable {
     var id: String
-    var displayName: String
-    var executablePath: String
     var signingStatus: String
-    var bundleIdentifier: String?
-    var teamIdentifier: String?
     var firstSeenAt: String
     var lastSeenAt: String
 
     init(agent: AgentProfile) {
-        id = DiagnosticsRedactor.clean(agent.id)
-        displayName = DiagnosticsRedactor.clean(agent.displayName)
-        executablePath = DiagnosticsRedactor.clean(agent.executablePath)
-        signingStatus = DiagnosticsRedactor.clean(agent.signingStatus.rawValue)
-        bundleIdentifier = agent.bundleIdentifier.map(DiagnosticsRedactor.clean)
-        teamIdentifier = agent.teamIdentifier.map(DiagnosticsRedactor.clean)
-        firstSeenAt = DiagnosticsRedactor.clean(DateCoding.string(agent.firstSeenAt))
-        lastSeenAt = DiagnosticsRedactor.clean(DateCoding.string(agent.lastSeenAt))
+        id = Redactor.diagnosticID(agent.id)
+        signingStatus = agent.signingStatus.rawValue
+        firstSeenAt = DateCoding.string(agent.firstSeenAt)
+        lastSeenAt = DateCoding.string(agent.lastSeenAt)
     }
 
     enum CodingKeys: String, CodingKey {
         case id
-        case displayName = "display_name"
-        case executablePath = "executable_path"
         case signingStatus = "signing_status"
-        case bundleIdentifier = "bundle_identifier"
-        case teamIdentifier = "team_identifier"
         case firstSeenAt = "first_seen_at"
         case lastSeenAt = "last_seen_at"
     }
@@ -201,19 +204,9 @@ private struct ReceiptRedacted: Codable, Sendable {
     var occurredAt: String
     var source: String
     var agentID: String?
-    var agentDisplayNameSnapshot: String?
-    var agentExecutablePathSnapshot: String?
-    var agentFingerprintHashSnapshot: String?
-    var harnessName: String?
-    var harnessSessionID: String?
     var requestedAt: String?
     var secretID: String?
-    var secretDisplayNameSnapshot: String?
     var method: String?
-    var baseHost: String?
-    var exactPath: String?
-    var requestBodySHA256: String?
-    var purpose: String?
     var decision: String
     var approvalType: String?
     var resultStatus: Int?
@@ -226,43 +219,29 @@ private struct ReceiptRedacted: Codable, Sendable {
     var secretExposed: Bool
     var linkedRuleID: String?
     var identityMismatchDetected: Bool
-    var inFlightBlockReason: String?
     var redirectCount: Int
-    var finalHost: String?
 
     init(receipt: Receipt) {
-        id = DiagnosticsRedactor.clean(receipt.id)
-        occurredAt = DiagnosticsRedactor.clean(DateCoding.string(receipt.occurredAt))
-        source = DiagnosticsRedactor.clean(receipt.source.rawValue)
-        agentID = receipt.agentID.map(DiagnosticsRedactor.clean)
-        agentDisplayNameSnapshot = receipt.agentDisplayNameSnapshot.map(DiagnosticsRedactor.clean)
-        agentExecutablePathSnapshot = receipt.agentExecutablePathSnapshot.map(DiagnosticsRedactor.clean)
-        agentFingerprintHashSnapshot = receipt.agentFingerprintHashSnapshot.map(DiagnosticsRedactor.clean)
-        harnessName = receipt.harnessName.map(DiagnosticsRedactor.clean)
-        harnessSessionID = receipt.harnessSessionID.map(DiagnosticsRedactor.clean)
-        requestedAt = receipt.requestedAt.map { DiagnosticsRedactor.clean(DateCoding.string($0)) }
-        secretID = receipt.secretID.map(DiagnosticsRedactor.clean)
-        secretDisplayNameSnapshot = receipt.secretDisplayNameSnapshot.map(DiagnosticsRedactor.clean)
+        id = Redactor.diagnosticID(receipt.id)
+        occurredAt = DateCoding.string(receipt.occurredAt)
+        source = receipt.source.rawValue
+        agentID = receipt.agentID.map(Redactor.diagnosticID)
+        requestedAt = receipt.requestedAt.map(DateCoding.string)
+        secretID = receipt.secretID.map(Redactor.diagnosticID)
         method = receipt.method?.rawValue
-        baseHost = receipt.baseHost.map(DiagnosticsRedactor.clean)
-        exactPath = receipt.exactPath.map(DiagnosticsRedactor.clean)
-        requestBodySHA256 = receipt.requestBodySHA256.map(DiagnosticsRedactor.clean)
-        purpose = receipt.purpose.map(DiagnosticsRedactor.clean)
-        decision = DiagnosticsRedactor.clean(receipt.decision.rawValue)
+        decision = receipt.decision.rawValue
         approvalType = receipt.approvalType?.rawValue
         resultStatus = receipt.resultStatus
         errorCode = receipt.errorCode?.rawValue
         requestBodyBytes = receipt.requestBodyBytes
         responseBodyBytes = receipt.responseBodyBytes
-        redactionStatus = DiagnosticsRedactor.clean(receipt.redactionStatus.rawValue)
+        redactionStatus = receipt.redactionStatus.rawValue
         redactionApplied = receipt.redactionApplied
         redactionReplacements = receipt.redactionReplacements
-        secretExposed = false
-        linkedRuleID = receipt.linkedRuleID.map(DiagnosticsRedactor.clean)
+        secretExposed = receipt.secretExposed
+        linkedRuleID = receipt.linkedRuleID.map(Redactor.diagnosticID)
         identityMismatchDetected = receipt.identityMismatchDetected
-        inFlightBlockReason = receipt.inFlightBlockReason.map(DiagnosticsRedactor.clean)
         redirectCount = receipt.redirectCount
-        finalHost = receipt.finalHost.map(DiagnosticsRedactor.clean)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -270,19 +249,9 @@ private struct ReceiptRedacted: Codable, Sendable {
         case occurredAt = "occurred_at"
         case source
         case agentID = "agent_id"
-        case agentDisplayNameSnapshot = "agent_display_name_snapshot"
-        case agentExecutablePathSnapshot = "agent_executable_path_snapshot"
-        case agentFingerprintHashSnapshot = "agent_fingerprint_hash_snapshot"
-        case harnessName = "harness_name"
-        case harnessSessionID = "harness_session_id"
         case requestedAt = "requested_at"
         case secretID = "secret_id"
-        case secretDisplayNameSnapshot = "secret_display_name_snapshot"
         case method
-        case baseHost = "base_host"
-        case exactPath = "exact_path"
-        case requestBodySHA256 = "request_body_sha256"
-        case purpose
         case decision
         case approvalType = "approval_type"
         case resultStatus = "result_status"
@@ -295,37 +264,28 @@ private struct ReceiptRedacted: Codable, Sendable {
         case secretExposed = "secret_exposed"
         case linkedRuleID = "linked_rule_id"
         case identityMismatchDetected = "identity_mismatch_detected"
-        case inFlightBlockReason = "in_flight_block_reason"
         case redirectCount = "redirect_count"
-        case finalHost = "final_host"
     }
 }
 
-private enum DiagnosticsRedactor {
-    private static let sensitiveKeyFragments = ["authorization", "cookie", "api_key", "apikey", "x-api-key", "token", "secret", "password", "passphrase", "keychain"]
-
-    static func clean(_ value: String) -> String {
-        var output = value
-        output = replaceHeaderLikeSecrets(in: output)
-        output = replaceLongHighEntropyRuns(in: output)
-        return output
-    }
-
-    private static func replaceHeaderLikeSecrets(in value: String) -> String {
-        var result = value
-        for fragment in sensitiveKeyFragments {
-            result = result.replacingOccurrences(of: "(?i)(\(NSRegularExpression.escapedPattern(for: fragment))\\s*[:=]\\s*)[^\\s,;}]+", with: "$1[REDACTED]", options: .regularExpression)
+extension Redactor {
+    fileprivate static func diagnosticID(_ value: String) -> String {
+        guard value.wholeMatch(of: /(?:sec|agt|rcp|rul|opr|sfl)_[0-9a-f]{16}/) != nil else {
+            return replacement
         }
-        return result
+        return sanitizeMetadata(value)
     }
 
-    private static func replaceLongHighEntropyRuns(in value: String) -> String {
-        value.replacingOccurrences(of: "[A-Za-z0-9_\\-]{40,}", with: "[REDACTED]", options: .regularExpression)
+    fileprivate static func diagnosticVersion(_ value: String) -> String {
+        guard value.wholeMatch(of: /[0-9]{1,5}(?:\.[0-9]{1,5}){0,2}/) != nil else {
+            return "unknown"
+        }
+        return sanitizeMetadata(value)
     }
 }
 
-private extension JSONEncoder {
-    static var sortedSingleLine: JSONEncoder {
+extension JSONEncoder {
+    fileprivate static var sortedSingleLine: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return encoder

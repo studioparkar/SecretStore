@@ -2,18 +2,22 @@
 set -euo pipefail
 
 APP_BUNDLE="${1:-.build/package/SecretStore.app}"
-CLI="$APP_BUNDLE/Contents/Resources/bin/agent-secrets"
+CLI="$APP_BUNDLE/Contents/MacOS/agent-secrets"
+if [[ ! -x "$CLI" ]]; then
+  CLI="$APP_BUNDLE/Contents/Resources/bin/agent-secrets"
+fi
 
 if [[ ! -x "$CLI" ]]; then
   echo "Packaged CLI missing. Build with Scripts/package_app.sh first." >&2
   exit 64
 fi
 
-oversize_path=.build/oversize-body.bin
-python3 - <<'PY'
+oversize_path=$(mktemp "${TMPDIR:-/tmp}/agentsecrets-body.XXXXXX")
+trap 'rm -f "$oversize_path"' EXIT
+python3 - "$oversize_path" <<'PY'
 from pathlib import Path
-p = Path('.build/oversize-body.bin')
-p.parent.mkdir(parents=True, exist_ok=True)
+import sys
+p = Path(sys.argv[1])
 p.write_bytes(b'a' * (1048576 + 1))
 PY
 

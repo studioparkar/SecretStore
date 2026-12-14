@@ -6,18 +6,14 @@ struct StatusBadge: View {
 
     var body: some View {
         Text(status.rawValue.capitalized)
-            .font(.caption.bold())
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
+            .statusCapsule(color)
     }
 
     private var color: Color {
         switch status {
-        case .active: .green
-        case .disabled: .orange
-        case .deleted: .red
+        case .active: Theme.statusOK
+        case .disabled: Theme.statusWarning
+        case .deleted: Theme.statusDanger
         }
     }
 }
@@ -27,18 +23,14 @@ struct DecisionBadge: View {
 
     var body: some View {
         Text(decision.rawValue.capitalized)
-            .font(.caption.bold())
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
+            .statusCapsule(color)
     }
 
     private var color: Color {
         switch decision {
-        case .allowed: .green
-        case .denied: .orange
-        case .blocked, .failed: .red
+        case .allowed: Theme.statusOK
+        case .denied: Theme.statusWarning
+        case .blocked, .failed: Theme.statusDanger
         }
     }
 }
@@ -48,18 +40,14 @@ struct SigningBadge: View {
 
     var body: some View {
         Text(signingLabel(status))
-            .font(.caption.bold())
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
+            .statusCapsule(color)
     }
 
     private var color: Color {
         switch status {
-        case .signed: .green
-        case .unsigned, .changed: .red
-        case .unknown: .orange
+        case .signed: Theme.statusOK
+        case .unsigned, .changed: Theme.statusDanger
+        case .unknown: Theme.statusWarning
         }
     }
 }
@@ -106,7 +94,9 @@ func rotationIntervalLabel(_ intervalDays: Int?) -> String {
     intervalDays.map { "\($0) days" } ?? "Off"
 }
 
-func rotationStatusText(state: RotationReminderState, nextRotationDate: Date?, snoozedUntil: Date?, now: Date = Date()) -> String {
+func rotationStatusText(
+    state: RotationReminderState, nextRotationDate: Date?, snoozedUntil: Date?, now: Date = Date()
+) -> String {
     switch state {
     case .off:
         return "Rotation reminders off"
@@ -117,7 +107,8 @@ func rotationStatusText(state: RotationReminderState, nextRotationDate: Date?, s
         return "Rotation reminder active"
     case .upcoming:
         if let nextRotationDate {
-            let days = max(1, Int((nextRotationDate.timeIntervalSince(now) / (24 * 60 * 60)).rounded(.up)))
+            let days = max(
+                1, Int((nextRotationDate.timeIntervalSince(now) / (24 * 60 * 60)).rounded(.up)))
             return "Rotates in \(days) \(days == 1 ? "day" : "days")"
         }
         return "Rotation upcoming"

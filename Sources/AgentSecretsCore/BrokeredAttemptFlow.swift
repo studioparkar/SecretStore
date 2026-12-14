@@ -34,7 +34,9 @@ private enum BrokeredAttemptStep<Value, Response> {
     case respond(Response)
 }
 
-private struct BrokeredAttemptPrepared<TargetRecord, Descriptor, Details> {
+private struct BrokeredAttemptPrepared<
+    TargetRecord: Sendable, Descriptor: Sendable, Details: Sendable
+>: Sendable {
     var target: TargetRecord
     var purpose: String
     var body: Data?
@@ -46,6 +48,15 @@ private struct ProfileCallExecutionResult: Sendable {
     var http: BrokerHTTPResult
     var redactionContext: RedactionContext
 }
+
+private protocol AuditedResponse {
+    var ok: Bool { get }
+    var receiptID: String? { get }
+    static func failure(_ code: AgentSecretsErrorCode, receiptID: String?, message: String?) -> Self
+}
+
+extension BrokerResponse: AuditedResponse {}
+extension SecureFileOperationResponse: AuditedResponse {}
 
 private protocol BrokeredAttemptTarget {
     associatedtype Response
@@ -64,49 +75,99 @@ private struct ProfileCallTarget: BrokeredAttemptTarget {
             identity: identity,
             now: now,
             topLevelFailure: { agent, code in
-                await flow.fail(code, request: request, agent: agent, profile: nil, purpose: nil, body: nil, source: .agentCall)
+                if code == .vaultLocked,
+                    let lockedVaultAttemptHandler = flow.lockedVaultAttemptHandler
+                {
+                    let fallbackAgent = agent ?? identity.agentProfile(now: now)
+                    await lockedVaultAttemptHandler(
+                        LockedVaultAttempt(
+                            agentDisplayName: fallbackAgent.displayName,
+                            agentFingerprintHash: fallbackAgent.fingerprintHash,
+                            target: .profileCall(
+                                profileNameOrID: Redactor.sanitizeMetadata(request.profile),
+                                method: request.method,
+                                path: Redactor.sanitizeMetadata(request.path))
+                        )
+                    )
+                }
+                return await flow.fail(
+                    code, request: request, agent: agent, profile: nil, purpose: nil, body: nil,
+                    source: .agentCall)
             },
-            internalFailure: {
-                BrokerResponse.failure(.internalError)
+            monitor: { descriptor in
+                InFlightRegistry.shared.begin(
+                    agentFingerprintHash: descriptor.agentFingerprintHash,
+                    profileID: descriptor.profileID, fileID: nil)
             },
             resolveTarget: { agent, _ in
                 switch try await flow.profiles.resolveProfile(request.profile) {
                 case .found(let profile):
                     guard profile.status != .deleted, profile.status == .active else {
-                        return .respond(await flow.fail(.profileDisabled, request: request, agent: agent, profile: profile, purpose: nil, body: nil, source: .agentCall))
+                        return .respond(
+                            await flow.fail(
+                                .profileDisabled, request: request, agent: agent, profile: profile,
+                                purpose: nil, body: nil, source: .agentCall))
                     }
                     return .proceed(profile)
                 case .unknown:
-                    return .respond(await flow.fail(.unknownProfile, request: request, agent: agent, profile: nil, purpose: nil, body: nil, source: .agentCall))
+                    return .respond(
+                        await flow.fail(
+                            .unknownProfile, request: request, agent: agent, profile: nil,
+                            purpose: nil, body: nil, source: .agentCall))
                 case .ambiguous:
-                    return .respond(await flow.fail(.ambiguousProfile, request: request, agent: agent, profile: nil, purpose: nil, body: nil, source: .agentCall))
+                    return .respond(
+                        await flow.fail(
+                            .ambiguousProfile, request: request, agent: agent, profile: nil,
+                            purpose: nil, body: nil, source: .agentCall))
                 }
             },
             prepare: { agent, profile, _ -> BrokeredAttemptStep<Prepared, BrokerResponse> in
                 let inputs: BrokeredAttemptInputs
                 do {
-                    inputs = try flow.prepareBrokeredAttemptInputs(purpose: request.purpose, bodyBase64: request.bodyBase64, rejectEmptyBody: true)
+                    inputs = try flow.prepareBrokeredAttemptInputs(
+                        purpose: request.purpose, bodyBase64: request.bodyBase64,
+                        rejectEmptyBody: true)
                 } catch let inputError as BrokeredAttemptInputError {
-                    return .respond(await flow.fail(inputError.code, request: request, agent: agent, profile: profile, purpose: inputError.purpose, body: inputError.body, source: .agentCall))
+                    return .respond(
+                        await flow.fail(
+                            inputError.code, request: request, agent: agent, profile: profile,
+                            purpose: inputError.purpose, body: inputError.body, source: .agentCall))
                 }
 
                 do {
                     _ = try HTTPValidation.resolvedURL(baseURL: profile.baseURL, path: request.path)
                 } catch let code as AgentSecretsErrorCode {
-                    return .respond(await flow.fail(code, request: request, agent: agent, profile: profile, purpose: inputs.purpose, body: inputs.body, source: .agentCall))
+                    return .respond(
+                        await flow.fail(
+                            code, request: request, agent: agent, profile: profile,
+                            purpose: inputs.purpose, body: inputs.body, source: .agentCall))
                 } catch {
-                    return .respond(await flow.fail(.invalidURL, request: request, agent: agent, profile: profile, purpose: inputs.purpose, body: inputs.body, source: .agentCall))
+                    return .respond(
+                        await flow.fail(
+                            .invalidURL, request: request, agent: agent, profile: profile,
+                            purpose: inputs.purpose, body: inputs.body, source: .agentCall))
                 }
 
                 do {
-                    try HTTPValidation.validateAgentHeaders(request.headers, customAuthHeader: profile.authType == .customHeader ? profile.authHeaderName : nil)
+                    try HTTPValidation.validateAgentHeaders(
+                        request.headers,
+                        customAuthHeader: profile.authType == .customHeader
+                            ? profile.authHeaderName : nil)
                 } catch let code as AgentSecretsErrorCode {
-                    return .respond(await flow.fail(code, request: request, agent: agent, profile: profile, purpose: inputs.purpose, body: inputs.body, source: .agentCall))
+                    return .respond(
+                        await flow.fail(
+                            code, request: request, agent: agent, profile: profile,
+                            purpose: inputs.purpose, body: inputs.body, source: .agentCall))
                 } catch {
-                    return .respond(await flow.fail(.invalidRequest, request: request, agent: agent, profile: profile, purpose: inputs.purpose, body: inputs.body, source: .agentCall))
+                    return .respond(
+                        await flow.fail(
+                            .invalidRequest, request: request, agent: agent, profile: profile,
+                            purpose: inputs.purpose, body: inputs.body, source: .agentCall))
                 }
 
-                let descriptor = ExactRequestDescriptor(agentFingerprintHash: agent.fingerprintHash, profile: profile, request: request, body: inputs.body)
+                let descriptor = ExactRequestDescriptor(
+                    agentFingerprintHash: agent.fingerprintHash, profile: profile, request: request,
+                    body: inputs.body)
                 return .proceed(
                     Prepared(
                         target: profile,
@@ -155,31 +216,28 @@ private struct ProfileCallTarget: BrokeredAttemptTarget {
                     linkedRuleID: rejection.linkedRuleID
                 )
             },
-            execute: { agent, profile, prepared, approvalType, linkedRuleID -> BrokeredAttemptStep<ProfileCallExecutionResult, BrokerResponse> in
-                let secret: String
-                do {
-                    secret = try await flow.secrets.secretValue(forProfileID: profile.id)
-                } catch let code as AgentSecretsErrorCode {
-                    return .respond(await flow.fail(code, request: request, agent: agent, profile: profile, purpose: prepared.purpose, body: prepared.body, source: .agentCall, approvalType: approvalType, linkedRuleID: linkedRuleID))
-                } catch {
-                    return .respond(await flow.fail(.internalError, request: request, agent: agent, profile: profile, purpose: prepared.purpose, body: prepared.body, source: .agentCall, approvalType: approvalType, linkedRuleID: linkedRuleID))
-                }
-
-                let auth = BrokerAuthentication(authType: profile.authType, secret: secret, customHeaderName: profile.authHeaderName)
-                do {
-                    let http = try await flow.httpClient.execute(profile: profile, method: request.method, path: request.path, headers: request.headers, body: prepared.body, authentication: auth)
-                    let redactionContext = RedactionContext(secrets: [secret, auth.headerValue], customAuthHeaderName: profile.authHeaderName)
-                    return .proceed(ProfileCallExecutionResult(http: http, redactionContext: redactionContext))
-                } catch let code as AgentSecretsErrorCode {
-                    return .respond(await flow.fail(code, request: request, agent: agent, profile: profile, purpose: prepared.purpose, body: prepared.body, source: .agentCall, approvalType: approvalType, linkedRuleID: linkedRuleID))
-                } catch {
-                    return .respond(await flow.fail(.networkError, request: request, agent: agent, profile: profile, purpose: prepared.purpose, body: prepared.body, source: .agentCall, approvalType: approvalType, linkedRuleID: linkedRuleID))
-                }
+            execute: { prepared -> ProfileCallExecutionResult in
+                let profile = prepared.target
+                let secret = try await flow.secrets.secretValue(forProfileID: profile.id)
+                try Task.checkCancellation()
+                let auth = BrokerAuthentication(
+                    authType: profile.authType, secret: secret,
+                    customHeaderName: profile.authHeaderName)
+                let http = try await flow.httpClient.execute(
+                    profile: profile, method: request.method, path: request.path,
+                    headers: request.headers, body: prepared.body, authentication: auth)
+                let context = RedactionContext(
+                    secrets: [secret, auth.headerValue],
+                    customAuthHeaderName: profile.authHeaderName)
+                return ProfileCallExecutionResult(http: http, redactionContext: context)
             },
             inFlightBlock: { descriptor, agentFingerprintHash, linkedRuleID in
-                try await flow.inFlight.inFlightBlockReason(for: descriptor, agentFingerprintHash: agentFingerprintHash, linkedRuleID: linkedRuleID)
+                try await flow.inFlight.inFlightBlockReason(
+                    for: descriptor, agentFingerprintHash: agentFingerprintHash,
+                    linkedRuleID: linkedRuleID)
             },
-            blockedResponse: { agent, profile, prepared, approvalType, linkedRuleID, blockReason, result, now in
+            blockedResponse: {
+                agent, profile, prepared, approvalType, linkedRuleID, blockReason, result, now in
                 do {
                     let receiptID = try await flow.receiptAudit.recordProfileBlockedInFlight(
                         source: .agentCall,
@@ -192,16 +250,29 @@ private struct ProfileCallTarget: BrokeredAttemptTarget {
                         approvalType: approvalType,
                         linkedRuleID: linkedRuleID,
                         blockReason: blockReason,
-                        http: result.http,
+                        http: result?.http,
                         requestedAt: now
                     )
                     return BrokerResponse.failure(.blockedInFlight, receiptID: receiptID)
                 } catch {
                     return BrokerResponse.failure(.internalError)
                 }
-            } as (AgentProfile, SecretProfile, Prepared, ApprovalType, String?, InFlightBlockReason, ProfileCallExecutionResult, Date) async -> BrokerResponse,
+            }
+                as (
+                    AgentProfile, SecretProfile, Prepared, ApprovalType, String?,
+                    InFlightBlockReason, ProfileCallExecutionResult?, Date
+                ) async -> BrokerResponse,
             successResponse: { agent, profile, prepared, approvalType, linkedRuleID, result, now in
-                let redaction = flow.redactBrokeredAttemptOutput(headers: result.http.headers, bodyText: result.http.bodyText, context: result.redactionContext)
+                guard
+                    let redaction = try? flow.redactBrokeredAttemptOutput(
+                        headers: result.http.headers, bodyText: result.http.bodyText,
+                        context: result.redactionContext)
+                else {
+                    return await flow.fail(
+                        .redactionFailed, request: request, agent: agent, profile: profile,
+                        purpose: prepared.purpose, body: prepared.body, source: .agentCall,
+                        approvalType: approvalType, linkedRuleID: linkedRuleID)
+                }
                 do {
                     let receiptID = try await flow.receiptAudit.recordProfileSuccess(
                         source: .agentCall,
@@ -217,13 +288,22 @@ private struct ProfileCallTarget: BrokeredAttemptTarget {
                         redactionStatus: redaction.status,
                         redactionApplied: redaction.applied,
                         redactionReplacements: redaction.replacements,
+                        redactionContext: result.redactionContext,
                         requestedAt: now
                     )
-                    return BrokerResponse(ok: true, status: result.http.status, receiptID: receiptID, secretExposed: false, redactionApplied: redaction.applied, redactionReplacements: redaction.replacements, headers: redaction.headers ?? [:], bodyText: redaction.bodyText ?? "")
+                    return BrokerResponse(
+                        ok: true, status: result.http.status, receiptID: receiptID,
+                        secretExposed: false, redactionApplied: redaction.applied,
+                        redactionReplacements: redaction.replacements,
+                        headers: redaction.headers ?? [:], bodyText: redaction.bodyText ?? "")
                 } catch {
                     return BrokerResponse.failure(.internalError)
                 }
-            } as (AgentProfile, SecretProfile, Prepared, ApprovalType, String?, ProfileCallExecutionResult, Date) async -> BrokerResponse
+            }
+                as (
+                    AgentProfile, SecretProfile, Prepared, ApprovalType, String?,
+                    ProfileCallExecutionResult, Date
+                ) async -> BrokerResponse
         )
     }
 }
@@ -234,65 +314,132 @@ private struct SecureFileOperationTarget: BrokeredAttemptTarget {
 
     func handle(in flow: BrokeredAttemptFlow) async -> SecureFileOperationResponse {
         let now = Date.now
-        typealias Prepared = BrokeredAttemptPrepared<SecureFileRecord, SecureFileOperationDescriptor, SecureFileOperationPlan>
+        typealias Prepared = BrokeredAttemptPrepared<
+            SecureFileRecord, SecureFileOperationDescriptor, SecureFileOperationPlan
+        >
         return await flow.runBrokeredAttempt(
             protocolVersion: request.protocolVersion,
             identity: identity,
             now: now,
             topLevelFailure: { agent, code in
-                await flow.failSecureFile(code, request: request, agent: agent, file: nil, purpose: nil, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall)
+                if code == .vaultLocked,
+                    let lockedVaultAttemptHandler = flow.lockedVaultAttemptHandler
+                {
+                    let fallbackAgent = agent ?? identity.agentProfile(now: now)
+                    await lockedVaultAttemptHandler(
+                        LockedVaultAttempt(
+                            agentDisplayName: fallbackAgent.displayName,
+                            agentFingerprintHash: fallbackAgent.fingerprintHash,
+                            target: .secureFileOperation(
+                                targetNameOrID: Redactor.sanitizeMetadata(request.target),
+                                operation: request.operation)
+                        )
+                    )
+                }
+                return await flow.failSecureFile(
+                    code, request: request, agent: agent, file: nil, purpose: nil, body: nil,
+                    decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall)
             },
-            internalFailure: {
-                SecureFileOperationResponse.failure(.internalError)
+            monitor: { descriptor in
+                InFlightRegistry.shared.begin(
+                    agentFingerprintHash: descriptor.agentFingerprintHash, profileID: nil,
+                    fileID: descriptor.secretFileID)
             },
             resolveTarget: { agent, _ in
                 switch try await flow.secureFiles.resolveSecureFile(request.target) {
                 case .found(let file):
                     guard file.status != .deleted else {
-                        return .respond(await flow.failSecureFile(.unknownSecureFile, request: request, agent: agent, file: file, purpose: nil, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                        return .respond(
+                            await flow.failSecureFile(
+                                .unknownSecureFile, request: request, agent: agent, file: file,
+                                purpose: nil, body: nil, decision: nil, approvalType: nil,
+                                linkedRuleID: nil, receiptSource: .agentCall))
                     }
                     guard file.status == .active else {
-                        return .respond(await flow.failSecureFile(.secureFileDisabled, request: request, agent: agent, file: file, purpose: nil, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                        return .respond(
+                            await flow.failSecureFile(
+                                .secureFileDisabled, request: request, agent: agent, file: file,
+                                purpose: nil, body: nil, decision: nil, approvalType: nil,
+                                linkedRuleID: nil, receiptSource: .agentCall))
                     }
                     return .proceed(file)
                 case .unknown:
-                    return .respond(await flow.failSecureFile(.unknownSecureFile, request: request, agent: agent, file: nil, purpose: nil, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            .unknownSecureFile, request: request, agent: agent, file: nil,
+                            purpose: nil, body: nil, decision: nil, approvalType: nil,
+                            linkedRuleID: nil, receiptSource: .agentCall))
                 case .ambiguous:
-                    return .respond(await flow.failSecureFile(.ambiguousSecureFile, request: request, agent: agent, file: nil, purpose: nil, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            .ambiguousSecureFile, request: request, agent: agent, file: nil,
+                            purpose: nil, body: nil, decision: nil, approvalType: nil,
+                            linkedRuleID: nil, receiptSource: .agentCall))
                 }
             },
-            prepare: { agent, file, _ -> BrokeredAttemptStep<Prepared, SecureFileOperationResponse> in
+            prepare: {
+                agent, file, _ -> BrokeredAttemptStep<Prepared, SecureFileOperationResponse> in
                 let purpose: String
                 do {
                     purpose = try PurposeNormalizer.normalize(request.purpose)
                 } catch {
-                    return .respond(await flow.failSecureFile(.invalidRequest, request: request, agent: agent, file: file, purpose: nil, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            .invalidRequest, request: request, agent: agent, file: file,
+                            purpose: nil, body: nil, decision: nil, approvalType: nil,
+                            linkedRuleID: nil, receiptSource: .agentCall))
                 }
 
                 do {
                     try SecureFileOperationCatalog.validateRequestEnvelope(request)
                 } catch let code as AgentSecretsErrorCode {
-                    return .respond(await flow.failSecureFile(code, request: request, agent: agent, file: file, purpose: purpose, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            code, request: request, agent: agent, file: file, purpose: purpose,
+                            body: nil, decision: nil, approvalType: nil, linkedRuleID: nil,
+                            receiptSource: .agentCall))
                 } catch {
-                    return .respond(await flow.failSecureFile(.invalidRequest, request: request, agent: agent, file: file, purpose: purpose, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            .invalidRequest, request: request, agent: agent, file: file,
+                            purpose: purpose, body: nil, decision: nil, approvalType: nil,
+                            linkedRuleID: nil, receiptSource: .agentCall))
                 }
 
                 let body: Data?
                 do {
                     body = try SecureFileOperationCatalog.decodeBodyBase64(request.bodyBase64)
                 } catch let code as AgentSecretsErrorCode {
-                    return .respond(await flow.failSecureFile(code, request: request, agent: agent, file: file, purpose: purpose, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            code, request: request, agent: agent, file: file, purpose: purpose,
+                            body: nil, decision: nil, approvalType: nil, linkedRuleID: nil,
+                            receiptSource: .agentCall))
                 } catch {
-                    return .respond(await flow.failSecureFile(.invalidRequest, request: request, agent: agent, file: file, purpose: purpose, body: nil, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            .invalidRequest, request: request, agent: agent, file: file,
+                            purpose: purpose, body: nil, decision: nil, approvalType: nil,
+                            linkedRuleID: nil, receiptSource: .agentCall))
                 }
 
                 let plan: SecureFileOperationPlan
                 do {
-                    plan = try flow.secureFileOperationCatalog.prepare(request: request, file: file, agentFingerprintHash: agent.fingerprintHash, body: body)
+                    plan = try flow.secureFileOperationCatalog.prepare(
+                        request: request, file: file, agentFingerprintHash: agent.fingerprintHash,
+                        body: body)
                 } catch let code as AgentSecretsErrorCode {
-                    return .respond(await flow.failSecureFile(code, request: request, agent: agent, file: file, purpose: purpose, body: body, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            code, request: request, agent: agent, file: file, purpose: purpose,
+                            body: body, decision: nil, approvalType: nil, linkedRuleID: nil,
+                            receiptSource: .agentCall))
                 } catch {
-                    return .respond(await flow.failSecureFile(.invalidRequest, request: request, agent: agent, file: file, purpose: purpose, body: body, decision: nil, approvalType: nil, linkedRuleID: nil, receiptSource: .agentCall))
+                    return .respond(
+                        await flow.failSecureFile(
+                            .invalidRequest, request: request, agent: agent, file: file,
+                            purpose: purpose, body: body, decision: nil, approvalType: nil,
+                            linkedRuleID: nil, receiptSource: .agentCall))
                 }
 
                 return .proceed(
@@ -345,21 +492,22 @@ private struct SecureFileOperationTarget: BrokeredAttemptTarget {
                     descriptor: prepared.descriptor
                 )
             },
-            execute: { agent, file, prepared, approvalType, linkedRuleID -> BrokeredAttemptStep<SecureFileOperationExecutionResult, SecureFileOperationResponse> in
-                do {
-                    let plaintext = prepared.details.requiresPlaintext ? try await flow.secureFileMaterials.secureFileValue(fileID: file.id) : nil
-                    let result = try await flow.secureFileOperationCatalog.execute(prepared.details, plaintext: plaintext)
-                    return .proceed(result)
-                } catch let validation as SecretMaterialValidationError {
-                    return .respond(await flow.failSecureFile(.invalidSecretMaterial, request: request, agent: agent, file: file, purpose: prepared.purpose, body: prepared.body, decision: nil, approvalType: approvalType, linkedRuleID: linkedRuleID, receiptSource: .agentCall, message: validation.errorDescription, descriptor: prepared.descriptor))
-                } catch let code as AgentSecretsErrorCode {
-                    return .respond(await flow.failSecureFile(code, request: request, agent: agent, file: file, purpose: prepared.purpose, body: prepared.body, decision: nil, approvalType: approvalType, linkedRuleID: linkedRuleID, receiptSource: .agentCall, descriptor: prepared.descriptor))
-                }
+            execute: { prepared -> SecureFileOperationExecutionResult in
+                let plaintext =
+                    prepared.details.requiresPlaintext
+                    ? try await flow.secureFileMaterials.secureFileValue(fileID: prepared.target.id)
+                    : nil
+                try Task.checkCancellation()
+                return try await flow.secureFileOperationCatalog.execute(
+                    prepared.details, plaintext: plaintext)
             },
             inFlightBlock: { descriptor, agentFingerprintHash, linkedRuleID in
-                try await flow.secureFileInFlight.inFlightBlockReason(for: descriptor, agentFingerprintHash: agentFingerprintHash, linkedRuleID: linkedRuleID)
+                try await flow.secureFileInFlight.inFlightBlockReason(
+                    for: descriptor, agentFingerprintHash: agentFingerprintHash,
+                    linkedRuleID: linkedRuleID)
             },
-            blockedResponse: { agent, file, prepared, approvalType, linkedRuleID, blockReason, result, now in
+            blockedResponse: {
+                agent, file, prepared, approvalType, linkedRuleID, blockReason, result, now in
                 do {
                     let receiptID = try await flow.receiptAudit.recordSecureFileBlockedInFlight(
                         source: .agentCall,
@@ -375,14 +523,32 @@ private struct SecureFileOperationTarget: BrokeredAttemptTarget {
                         operationResult: result,
                         requestedAt: now
                     )
-                    return SecureFileOperationResponse.failure(.blockedInFlight, receiptID: receiptID)
+                    return SecureFileOperationResponse.failure(
+                        .blockedInFlight, receiptID: receiptID)
                 } catch {
                     return SecureFileOperationResponse.failure(.internalError)
                 }
-            } as (AgentProfile, SecureFileRecord, Prepared, ApprovalType, String?, InFlightBlockReason, SecureFileOperationExecutionResult, Date) async -> SecureFileOperationResponse,
+            }
+                as (
+                    AgentProfile, SecureFileRecord, Prepared, ApprovalType, String?,
+                    InFlightBlockReason, SecureFileOperationExecutionResult?, Date
+                ) async -> SecureFileOperationResponse,
             successResponse: { agent, file, prepared, approvalType, linkedRuleID, result, now in
                 let redactionContext = RedactionContext(secrets: result.sensitiveValues)
-                let redaction = flow.redactBrokeredAttemptOutput(headers: result.headers, bodyText: result.bodyText, context: redactionContext)
+                guard !result.derivedCredentialReturned,
+                    prepared.details.requiresPlaintext
+                        ? (!result.sensitiveValues.isEmpty && result.fingerprint == nil)
+                        : (result.bodyText == nil && result.headers == nil),
+                    let redaction = try? flow.redactBrokeredAttemptOutput(
+                        headers: result.headers, bodyText: result.bodyText,
+                        context: redactionContext)
+                else {
+                    return await flow.failSecureFile(
+                        .redactionFailed, request: request, agent: agent, file: file,
+                        purpose: prepared.purpose, body: prepared.body, decision: nil,
+                        approvalType: approvalType, linkedRuleID: linkedRuleID,
+                        receiptSource: .agentCall, descriptor: prepared.descriptor)
+                }
                 do {
                     let receiptID = try await flow.receiptAudit.recordSecureFileSuccess(
                         source: .agentCall,
@@ -398,6 +564,7 @@ private struct SecureFileOperationTarget: BrokeredAttemptTarget {
                         redactionStatus: redaction.status,
                         redactionApplied: redaction.applied,
                         redactionReplacements: redaction.replacements,
+                        redactionContext: result.sensitiveValues.isEmpty ? nil : redactionContext,
                         requestedAt: now
                     )
                     return SecureFileOperationResponse(
@@ -414,7 +581,11 @@ private struct SecureFileOperationTarget: BrokeredAttemptTarget {
                 } catch {
                     return SecureFileOperationResponse.failure(.internalError)
                 }
-            } as (AgentProfile, SecureFileRecord, Prepared, ApprovalType, String?, SecureFileOperationExecutionResult, Date) async -> SecureFileOperationResponse
+            }
+                as (
+                    AgentProfile, SecureFileRecord, Prepared, ApprovalType, String?,
+                    SecureFileOperationExecutionResult, Date
+                ) async -> SecureFileOperationResponse
         )
     }
 }
@@ -440,6 +611,7 @@ public struct BrokeredAttemptFlow: Sendable {
     fileprivate let inFlight: any InFlightSafetyChecking
     fileprivate let secureFileInFlight: any SecureFileInFlightSafetyChecking
     fileprivate let httpClient: HTTPBrokerClient
+    fileprivate let lockedVaultAttemptHandler: (@Sendable (LockedVaultAttempt) async -> Void)?
 
     public init(
         vaultState: any VaultStateProviding,
@@ -455,7 +627,8 @@ public struct BrokeredAttemptFlow: Sendable {
         receipts: any ReceiptWriting,
         inFlight: any InFlightSafetyChecking,
         secureFileInFlight: any SecureFileInFlightSafetyChecking = NoopSecureFileBridge(),
-        httpClient: HTTPBrokerClient = HTTPBrokerClient()
+        httpClient: HTTPBrokerClient = HTTPBrokerClient(),
+        lockedVaultAttemptHandler: (@Sendable (LockedVaultAttempt) async -> Void)? = nil
     ) {
         self.vaultState = vaultState
         self.profiles = profiles
@@ -471,38 +644,79 @@ public struct BrokeredAttemptFlow: Sendable {
         self.inFlight = inFlight
         self.secureFileInFlight = secureFileInFlight
         self.httpClient = httpClient
+        self.lockedVaultAttemptHandler = lockedVaultAttemptHandler
     }
 
-    public func handleSecureFileOperation(_ request: SecureFileOperationRequest, identity: ProcessIdentity) async -> SecureFileOperationResponse {
+    public func handleSecureFileOperation(
+        _ request: SecureFileOperationRequest, identity: ProcessIdentity
+    ) async -> SecureFileOperationResponse {
         await SecureFileOperationTarget(request: request, identity: identity).handle(in: self)
     }
 
-    public func handleProfileCall(_ request: BrokerCallRequest, identity: ProcessIdentity) async -> BrokerResponse {
+    public func handleProfileCall(_ request: BrokerCallRequest, identity: ProcessIdentity) async
+        -> BrokerResponse
+    {
         await ProfileCallTarget(request: request, identity: identity).handle(in: self)
     }
 
-    fileprivate func runBrokeredAttempt<TargetRecord, Descriptor, Details, OperationResult, Response>(
+    fileprivate func runBrokeredAttempt<
+        TargetRecord: Sendable, Descriptor: Sendable, Details: Sendable, OperationResult: Sendable,
+        Response: AuditedResponse
+    >(
         protocolVersion: Int,
         identity: ProcessIdentity,
         now: Date,
         topLevelFailure: @escaping (AgentProfile?, AgentSecretsErrorCode) async -> Response,
-        internalFailure: @escaping () -> Response,
-        resolveTarget: @escaping (AgentProfile, Date) async throws -> BrokeredAttemptStep<TargetRecord, Response>,
-        prepare: @escaping (AgentProfile, TargetRecord, Date) async throws -> BrokeredAttemptStep<BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, Response>,
+        monitor: (Descriptor) -> InFlightRegistry.Attempt,
+        resolveTarget:
+            @escaping (AgentProfile, Date) async throws -> BrokeredAttemptStep<
+                TargetRecord, Response
+            >,
+        prepare:
+            @escaping (AgentProfile, TargetRecord, Date) async throws -> BrokeredAttemptStep<
+                BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, Response
+            >,
         reusableAuthorization: @escaping (Descriptor, Date) async throws -> ExactRuleAuthorization?,
-        requestApproval: @escaping (AgentProfile, TargetRecord, BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, Bool) async throws -> ApprovalOutcome,
-        applyApprovalOutcome: @escaping (ApprovalOutcome, Descriptor, Bool, Date) async throws -> ExactRuleAuthorizationResult,
-        authorizationRejected: @escaping (AgentProfile, TargetRecord, BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, ExactRuleAuthorizationRejection, Date) async -> Response,
-        execute: @escaping (AgentProfile, TargetRecord, BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, ApprovalType, String?) async throws -> BrokeredAttemptStep<OperationResult, Response>,
+        requestApproval:
+            @escaping (
+                AgentProfile, TargetRecord,
+                BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, Bool
+            ) async throws -> ApprovalOutcome,
+        applyApprovalOutcome:
+            @escaping (ApprovalOutcome, Descriptor, Bool, Date) async throws ->
+            ExactRuleAuthorizationResult,
+        authorizationRejected:
+            @escaping (
+                AgentProfile, TargetRecord,
+                BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>,
+                ExactRuleAuthorizationRejection, Date
+            ) async -> Response,
+        execute:
+            @escaping @Sendable (BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>)
+            async throws -> OperationResult,
         inFlightBlock: @escaping (Descriptor, String, String?) async throws -> InFlightBlockReason?,
-        blockedResponse: @escaping (AgentProfile, TargetRecord, BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, ApprovalType, String?, InFlightBlockReason, OperationResult, Date) async -> Response,
-        successResponse: @escaping (AgentProfile, TargetRecord, BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, ApprovalType, String?, OperationResult, Date) async -> Response
+        blockedResponse:
+            @escaping (
+                AgentProfile, TargetRecord,
+                BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, ApprovalType, String?,
+                InFlightBlockReason, OperationResult?, Date
+            ) async -> Response,
+        successResponse:
+            @escaping (
+                AgentProfile, TargetRecord,
+                BrokeredAttemptPrepared<TargetRecord, Descriptor, Details>, ApprovalType, String?,
+                OperationResult, Date
+            ) async -> Response
     ) async -> Response {
-        var agent = identity.agentProfile(now: now)
+        var recordedAgent: AgentProfile?
         do {
-            switch try await beginBrokeredAttempt(protocolVersion: protocolVersion, identity: identity, now: now) {
+            let agent: AgentProfile
+            switch try await beginBrokeredAttempt(
+                protocolVersion: protocolVersion, identity: identity, now: now)
+            {
             case .ready(let preparedAgent):
                 agent = preparedAgent
+                recordedAgent = agent
             case .rejected(let rejection):
                 return await topLevelFailure(rejection.agent, rejection.code)
             }
@@ -523,6 +737,9 @@ public struct BrokeredAttemptFlow: Sendable {
                 return response
             }
 
+            let attempt = monitor(prepared.descriptor)
+            var handedToTransport = false
+            defer { if !handedToTransport { attempt.finish() } }
             let authorization = try await authorizeBrokeredAttempt(
                 agent: agent,
                 now: now,
@@ -530,10 +747,18 @@ public struct BrokeredAttemptFlow: Sendable {
                     try await reusableAuthorization(prepared.descriptor, now)
                 },
                 requestApproval: {
-                    try await requestApproval(agent, target, prepared, identity.persistentRulesAllowed)
+                    try await requestApproval(
+                        agent, target, prepared, identity.persistentRulesAllowed)
                 },
                 applyApprovalOutcome: { outcome in
-                    try await applyApprovalOutcome(outcome, prepared.descriptor, identity.persistentRulesAllowed, now)
+                    // Never persist a grant from a prompt invalidated while it was open.
+                    if attempt.reason != nil, outcome != .deny, outcome != .denyAndPause {
+                        return .authorized(
+                            ExactRuleAuthorization(
+                                approvalType: outcome.approvalType, linkedRuleID: nil))
+                    }
+                    return try await applyApprovalOutcome(
+                        outcome, prepared.descriptor, identity.persistentRulesAllowed, .now)
                 }
             )
 
@@ -547,27 +772,82 @@ public struct BrokeredAttemptFlow: Sendable {
                 return await authorizationRejected(agent, target, prepared, rejection, now)
             }
 
-            let operationResult: OperationResult
-            switch try await execute(agent, target, prepared, approvalType, linkedRuleID) {
-            case .proceed(let result):
-                operationResult = result
-            case .respond(let response):
+            attempt.link(ruleID: linkedRuleID)
+            func blockReason() async throws -> InFlightBlockReason? {
+                if let reason = attempt.reason { return reason }
+                let current = try await inFlightBlock(
+                    prepared.descriptor, agent.fingerprintHash, linkedRuleID)
+                return attempt.reason ?? current
+            }
+            if let reason = try await blockReason() {
+                return await blockedResponse(
+                    agent, target, prepared, approvalType, linkedRuleID, reason, nil, now)
+            }
+
+            // Only the custody/network operation is cancellable. Audit writes must
+            // still complete when URLSession exits with a cancellation error.
+            let operation = Task {
+                try Task.checkCancellation()
+                guard attempt.reason == nil else { throw CancellationError() }
+                return try await execute(prepared)
+            }
+            attempt.onCancel { operation.cancel() }
+            let outcome = await withTaskCancellationHandler {
+                await operation.result
+            } onCancel: {
+                operation.cancel()
+            }
+            attempt.onCancel(nil)
+            if let reason = try await blockReason() {
+                return await blockedResponse(
+                    agent, target, prepared, approvalType, linkedRuleID, reason, try? outcome.get(),
+                    now)
+            }
+
+            let response: Response
+            switch outcome {
+            case .success(let value):
+                response = await successResponse(
+                    agent, target, prepared, approvalType, linkedRuleID, value, now)
+            case .failure(let error):
+                let code =
+                    error is SecretMaterialValidationError
+                    ? AgentSecretsErrorCode.invalidSecretMaterial
+                    : (error as? AgentSecretsErrorCode ?? .internalError)
+                let rejection = ExactRuleAuthorizationRejection(
+                    code: code, decision: nil, approvalType: approvalType,
+                    linkedRuleID: linkedRuleID)
+                response = await authorizationRejected(agent, target, prepared, rejection, now)
+            }
+            guard let id = response.receiptID else {
+                return .failure(.internalError, receiptID: nil, message: nil)
+            }
+            if let delivery = IPCDelivery.current {
+                delivery.stage(
+                    .init(attempt: attempt, audit: receiptAudit, id: id, allowed: response.ok))
+                handedToTransport = true
                 return response
             }
-
-            if let blockReason = try await inFlightBlock(prepared.descriptor, agent.fingerprintHash, linkedRuleID) {
-                return await blockedResponse(agent, target, prepared, approvalType, linkedRuleID, blockReason, operationResult, now)
+            // Direct broker consumers have no IPC framing step.
+            if let reason = attempt.finish() {
+                do {
+                    try await receiptAudit.markReceiptBlocked(id: id, reason: reason)
+                    return .failure(.blockedInFlight, receiptID: id, message: nil)
+                } catch {
+                    return .failure(.internalError, receiptID: nil, message: nil)
+                }
             }
-
-            return await successResponse(agent, target, prepared, approvalType, linkedRuleID, operationResult, now)
+            return response
         } catch let code as AgentSecretsErrorCode {
-            return await topLevelFailure(agent, code)
+            return await topLevelFailure(recordedAgent, code)
         } catch {
-            return internalFailure()
+            return await topLevelFailure(recordedAgent, .internalError)
         }
     }
 
-    fileprivate func beginBrokeredAttempt(protocolVersion: Int, identity: ProcessIdentity, now: Date) async throws -> BrokeredAttemptStartResult {
+    fileprivate func beginBrokeredAttempt(
+        protocolVersion: Int, identity: ProcessIdentity, now: Date
+    ) async throws -> BrokeredAttemptStartResult {
         guard protocolVersion == AgentSecretsConstants.protocolVersion else {
             return .rejected(BrokeredAttemptStartRejection(code: .incompatibleVersion, agent: nil))
         }
@@ -576,13 +856,17 @@ public struct BrokeredAttemptFlow: Sendable {
         }
 
         let agent = try await agents.upsertAgentProfile(identity.agentProfile(now: now))
-        guard !(try await vaultState.isGloballyPaused()), !(try await agents.isAgentPaused(fingerprintHash: agent.fingerprintHash)) else {
+        guard !(try await vaultState.isGloballyPaused()),
+            !(try await agents.isAgentPaused(fingerprintHash: agent.fingerprintHash))
+        else {
             return .rejected(BrokeredAttemptStartRejection(code: .paused, agent: agent))
         }
         return .ready(agent)
     }
 
-    fileprivate func prepareBrokeredAttemptInputs(purpose rawPurpose: String, bodyBase64: String?, rejectEmptyBody: Bool) throws -> BrokeredAttemptInputs {
+    fileprivate func prepareBrokeredAttemptInputs(
+        purpose rawPurpose: String, bodyBase64: String?, rejectEmptyBody: Bool
+    ) throws -> BrokeredAttemptInputs {
         let purpose: String
         do {
             purpose = try PurposeNormalizer.normalize(rawPurpose)
@@ -621,26 +905,36 @@ public struct BrokeredAttemptFlow: Sendable {
         do {
             outcome = try await requestApproval()
         } catch let code as AgentSecretsErrorCode {
-            return .rejected(ExactRuleAuthorizationRejection(code: code, decision: nil, approvalType: nil, linkedRuleID: nil))
+            return .rejected(
+                ExactRuleAuthorizationRejection(
+                    code: code, decision: nil, approvalType: nil, linkedRuleID: nil))
         } catch {
-            return .rejected(ExactRuleAuthorizationRejection(code: .approvalDenied, decision: nil, approvalType: nil, linkedRuleID: nil))
+            return .rejected(
+                ExactRuleAuthorizationRejection(
+                    code: .approvalDenied, decision: nil, approvalType: nil, linkedRuleID: nil))
         }
-
 
         let result = try await applyApprovalOutcome(outcome)
         if case .rejected(let rejection) = result, rejection.shouldPauseAgent {
             do {
-                try await agents.pauseAgent(fingerprintHash: agent.fingerprintHash, until: now.addingTimeInterval(ExactRules.temporaryRuleTTL))
+                try await agents.pauseAgent(
+                    fingerprintHash: agent.fingerprintHash,
+                    until: now.addingTimeInterval(ExactRules.temporaryRuleTTL))
             } catch {
-                return .rejected(ExactRuleAuthorizationRejection(code: .internalError, decision: .failed, approvalType: rejection.approvalType, linkedRuleID: rejection.linkedRuleID))
+                return .rejected(
+                    ExactRuleAuthorizationRejection(
+                        code: .internalError, decision: .failed,
+                        approvalType: rejection.approvalType, linkedRuleID: rejection.linkedRuleID))
             }
         }
         return result
     }
 
-    fileprivate func redactBrokeredAttemptOutput(headers: [String: String]?, bodyText: String?, context: RedactionContext) -> BrokeredAttemptRedaction {
-        let redactedHeaders = headers.map { Redactor.redactHeaders($0, context: context) }
-        let redactedBody = bodyText.map { Redactor.redact($0, context: context) }
+    fileprivate func redactBrokeredAttemptOutput(
+        headers: [String: String]?, bodyText: String?, context: RedactionContext
+    ) throws -> BrokeredAttemptRedaction {
+        let redactedHeaders = try headers.map { try Redactor.redactHeaders($0, context: context) }
+        let redactedBody = try bodyText.map { try Redactor.redact($0, context: context) }
         let replacements = (redactedHeaders?.replacements ?? 0) + (redactedBody?.replacements ?? 0)
         let applied = (redactedHeaders?.applied ?? false) || (redactedBody?.applied ?? false)
         return BrokeredAttemptRedaction(
@@ -652,7 +946,12 @@ public struct BrokeredAttemptFlow: Sendable {
         )
     }
 
-    fileprivate func failSecureFile(_ code: AgentSecretsErrorCode, request: SecureFileOperationRequest, agent: AgentProfile?, file: SecureFileRecord?, purpose: String?, body: Data?, decision: Decision?, approvalType: ApprovalType?, linkedRuleID: String?, receiptSource: ReceiptSource, message: String? = nil, descriptor: SecureFileOperationDescriptor? = nil) async -> SecureFileOperationResponse {
+    fileprivate func failSecureFile(
+        _ code: AgentSecretsErrorCode, request: SecureFileOperationRequest, agent: AgentProfile?,
+        file: SecureFileRecord?, purpose: String?, body: Data?, decision: Decision?,
+        approvalType: ApprovalType?, linkedRuleID: String?, receiptSource: ReceiptSource,
+        descriptor: SecureFileOperationDescriptor? = nil
+    ) async -> SecureFileOperationResponse {
         do {
             let receiptID = try await receiptAudit.recordSecureFileFailure(
                 source: receiptSource,
@@ -667,13 +966,18 @@ public struct BrokeredAttemptFlow: Sendable {
                 approvalType: approvalType,
                 linkedRuleID: linkedRuleID
             )
-            return SecureFileOperationResponse.failure(code, receiptID: receiptID, message: message ?? code.message)
+            return SecureFileOperationResponse.failure(code, receiptID: receiptID)
         } catch {
-            return SecureFileOperationResponse.failure(.internalError, message: AgentSecretsErrorCode.internalError.message)
+            return SecureFileOperationResponse.failure(
+                .internalError, message: AgentSecretsErrorCode.internalError.message)
         }
     }
 
-    fileprivate func fail(_ code: AgentSecretsErrorCode, request: BrokerCallRequest, agent: AgentProfile?, profile: SecretProfile?, purpose: String?, body: Data?, source: ReceiptSource, decision: Decision? = nil, approvalType: ApprovalType? = nil, linkedRuleID: String? = nil) async -> BrokerResponse {
+    fileprivate func fail(
+        _ code: AgentSecretsErrorCode, request: BrokerCallRequest, agent: AgentProfile?,
+        profile: SecretProfile?, purpose: String?, body: Data?, source: ReceiptSource,
+        decision: Decision? = nil, approvalType: ApprovalType? = nil, linkedRuleID: String? = nil
+    ) async -> BrokerResponse {
         do {
             let receiptID = try await receiptAudit.recordProfileFailure(
                 source: source,
@@ -689,7 +993,8 @@ public struct BrokeredAttemptFlow: Sendable {
             )
             return BrokerResponse.failure(code, receiptID: receiptID, message: code.message)
         } catch {
-            return BrokerResponse.failure(.internalError, message: AgentSecretsErrorCode.internalError.message)
+            return BrokerResponse.failure(
+                .internalError, message: AgentSecretsErrorCode.internalError.message)
         }
     }
 }

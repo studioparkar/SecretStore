@@ -43,10 +43,10 @@
         <h2>Requirements</h2>
         <div class="panel">
           <ul>
-            <li>macOS with SecretStore.app built or packaged locally.</li>
+            <li>macOS 26 or later with SecretStore installed.</li>
             <li>SecretStore.app signed strongly enough to use Keychain and Touch ID if you want biometric unlock.</li>
             <li>A token or secret file you intend to keep away from agents.</li>
-            <li>A terminal session where you can run <code>agent-secrets</code>.</li>
+            <li>A terminal session where you can run <code>agent-secrets</code>, either from <code>PATH</code> or by full path.</li>
           </ul>
         </div>
       </section>
@@ -60,11 +60,11 @@
           </div>
           <div class="card">
             <h3>2. Create a passphrase</h3>
-            <p>This passphrase protects the local vault state and gates approval flows, settings, and optional Touch ID enrollment.</p>
+            <p>This passphrase protects the local vault state and gates approval flows, settings, and optional Touch ID enrollment. By default, an agent hitting the locked vault triggers a local unlock notification; you can disable this in Settings.</p>
           </div>
           <div class="card">
             <h3>3. Complete onboarding</h3>
-            <p>The app guides you through CLI installation, adding your first secret, and reviewing lock behavior.</p>
+            <p>Open <strong>Settings → CLI &amp; Agent Skill</strong> to find your signed CLI. The Mac App Store edition runs it directly inside the app. Standalone builds offer <strong>Install CLI</strong> for the managed copy.</p>
           </div>
           <div class="card">
             <h3>4. Optional: enable Touch ID</h3>
@@ -75,12 +75,13 @@
       <section class="section" id="agent-skill">
         <h2>Install the agent skill</h2>
         <div class="panel">
-          <p>If your agent supports installable skills, add the SecretStore skill before asking it to use the CLI. The skill teaches the supported commands, preflight flow, safe header rules, and response checks.</p>
+          <p>The Mac App Store edition shows the bundled instructions in <strong>Settings → CLI &amp; Agent Skill</strong>. If your agent supports instructions by path, use that file. From a local source checkout, you can also install the skill with:</p>
           <div class="code-block"><button class="copy-button" data-copy="#skill-install-snippet">Copy</button><pre><code id="skill-install-snippet">npx skills add . --skill agent-secrets -g</code></pre></div>
           <div class="callout warning">
             <strong>Still app-gated</strong>
             Installing the skill does not grant access, reveal secrets, or bypass SecretStore approval prompts. It only tells the agent how to use the signed CLI safely.
           </div>
+          <p>Use the executable path shown in Settings. The Mac App Store edition does not use a separately installed CLI.</p>
         </div>
       </section>
 
@@ -90,7 +91,7 @@
           <ol>
             <li>Open <strong>Vault</strong>.</li>
             <li>Choose <strong>New Secret</strong>.</li>
-            <li>Pick <strong>GitHub API</strong> or <strong>Generic API</strong>.</li>
+            <li>Pick <strong>GitHub API</strong> or <strong>Custom</strong>. For custom services, enter a service name, website, or docs URL and choose a public host suggestion, or type the HTTPS API base URL manually.</li>
             <li>Enter a display name and token.</li>
             <li>Save the profile. The token goes into Keychain; metadata goes into SQLite; a local 90-day rotation reminder is enabled by default.</li>
           </ol>
@@ -117,6 +118,7 @@
 
       <section class="section" id="first-call">
         <h2>Run the first brokered request</h2>
+        <p>Replace <code>agent-secrets</code> below with the quoted path from Settings, normally <code>"/Applications/SecretStore.app/Contents/MacOS/agent-secrets"</code> for the Mac App Store edition.</p>
         <div class="code-block">
           <button class="copy-button" data-copy="#first-call-snippet">Copy</button>
           <pre><code id="first-call-snippet">cat &lt;&lt;'JSON' | agent-secrets call --json

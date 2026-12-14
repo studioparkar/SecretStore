@@ -6,21 +6,33 @@ struct OnboardingCardView: View {
     let bullets: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label(title, systemImage: icon)
-                .font(.title3.weight(.semibold))
-            ForEach(bullets, id: \.self) { bullet in
-                Label {
-                    Text(bullet)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.blue)
+        VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+            HStack(spacing: Theme.Spacing.md) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+                        .fill(Theme.primaryAccent.opacity(0.14))
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.primaryAccent)
+                }
+                .frame(width: 40, height: 40)
+
+                Text(title)
+                    .font(.title3.weight(.semibold))
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                ForEach(bullets, id: \.self) { bullet in
+                    Label {
+                        Text(bullet)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.primaryAccent)
+                    }
                 }
             }
         }
-        .padding(24)
-        .background(.quaternary.opacity(0.25))
-        .clipShape(.rect(cornerRadius: 18))
+        .premiumFieldGroup()
     }
 }

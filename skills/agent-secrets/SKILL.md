@@ -1,11 +1,14 @@
 ---
 name: agent-secrets
 description: Use when working in a repository or environment that uses SecretStore, making brokered HTTPS API calls, listing brokered profiles, using secure file operations such as App Store Connect P8 calls, or when an agent needs an API key/token/secret and must avoid receiving raw secret material.
+license: MIT
 ---
 
 # SecretStore
 
 SecretStore is a local macOS credential firewall. Use the signed `agent-secrets` CLI as the only agent integration surface. The CLI talks to `SecretStore.app`, which owns Keychain access, approval prompts, policy, HTTPS authentication, redaction, and receipts. Agents must never receive or handle raw secret values.
+
+Use the exact CLI path shown in Settings → CLI & Agent Skill. In the Mac App Store edition this is the signed executable inside the current app, normally `/Applications/SecretStore.app/Contents/MacOS/agent-secrets`. Do not copy it out or use an older managed installation. Standalone builds can install `~/Library/Group Containers/ZS25A3DDRL.com.studioparkar.agentsecrets/bin/agent-secrets`. The examples use `agent-secrets` as shorthand; quote the full executable path in a shell.
 
 ## Hard rules
 

@@ -3,17 +3,17 @@
 #          fastlane beta             — archive + upload to TestFlight
 #          fastlane archive          — archive only (opens in Xcode Organizer)
 #          fastlane checks           — run CoreChecks test suite
-# Credentials: App Store Connect API key. Set these in an ignored local env file
-#              or the shell environment before running release/beta:
+# Credentials: App Store Connect API key. Set these in fastlane/.env.secret
+#              (gitignored) or the shell environment before running release/beta:
 #                ASC_KEY_ID        — API key id (e.g. ABC123DEFG)
 #                ASC_ISSUER_ID     — issuer id (UUID)
 #                ASC_KEY_FILEPATH  — path to your AuthKey_<id>.p8 file
 
 default_platform(:mac)
 
-SCHEME    = ENV.fetch("AGENTSECRETS_SCHEME", "AgentSecretsApp")
-BUNDLE_ID = ENV.fetch("AGENTSECRETS_BUNDLE_ID", "com.example.agentsecrets")
-TEAM_ID   = ENV.fetch("ASC_TEAM_ID") { UI.user_error!("Set ASC_TEAM_ID") }
+SCHEME    = "AgentSecretsApp"
+BUNDLE_ID = "com.studioparkar.agentsecrets"
+TEAM_ID   = "ZS25A3DDRL"
 
 platform :mac do
 
@@ -94,10 +94,9 @@ platform :mac do
   # Runs the CoreChecks test suite.
   # --------------------------------------------------------------------------
   lane :checks do
-    run_tests(
-      project: "AgentSecrets.xcodeproj",
-      scheme:  "AgentSecretsCoreChecks",
-    )
+    Dir.chdir("..") do
+      sh("swift", "run", "AgentSecretsCoreChecks")
+    end
   end
 
   # --------------------------------------------------------------------------

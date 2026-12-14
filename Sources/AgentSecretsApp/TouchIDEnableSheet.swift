@@ -14,9 +14,9 @@ struct TouchIDEnableSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Enable Touch ID")
                 .font(.title3.bold())
-            Text("Enter your vault passphrase to create the Touch ID unlock token.")
+            Text("Enter your vault password once to enable Touch ID.")
                 .foregroundStyle(.secondary)
-            SecureField("Vault passphrase", text: passphraseBinding)
+            SecureField("Vault password", text: passphraseBinding)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(model.confirmEnableTouchID)
             if let error = model.touchIDError {
@@ -34,6 +34,7 @@ struct TouchIDEnableSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 420)
+        .frame(width: Theme.Sheet.standard)
+        .presentationSizing(.fitted)
     }
 }

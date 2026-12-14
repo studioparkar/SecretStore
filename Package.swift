@@ -10,7 +10,7 @@ let package = Package(
         .executable(name: "AgentSecretsApp", targets: ["AgentSecretsApp"]),
         .executable(name: "agent-secrets", targets: ["AgentSecretsCLI"]),
         .library(name: "AgentSecretsCore", targets: ["AgentSecretsCore"]),
-        .executable(name: "AgentSecretsCoreChecks", targets: ["AgentSecretsCoreChecks"])
+        .executable(name: "AgentSecretsCoreChecks", targets: ["AgentSecretsCoreChecks"]),
     ],
     targets: [
         .target(
@@ -21,7 +21,8 @@ let package = Package(
         ),
         .executableTarget(
             name: "AgentSecretsCLI",
-            dependencies: ["AgentSecretsCore"]
+            dependencies: ["AgentSecretsCore"],
+            exclude: ["LICENSE"]
         ),
         .executableTarget(
             name: "AgentSecretsApp",
@@ -30,6 +31,6 @@ let package = Package(
         .executableTarget(
             name: "AgentSecretsCoreChecks",
             dependencies: ["AgentSecretsCore"]
-        )
+        ),
     ]
 )

@@ -3,7 +3,9 @@ import Foundation
 
 @main
 enum AgentSecretsCLI {
-    fileprivate static let buildID = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "development"
+    fileprivate static let buildID =
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        ?? CLISignatureMetadataResolver.runningBuildID() ?? "development"
     private static let jsonEncoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -21,7 +23,8 @@ enum AgentSecretsCLI {
             writeError(code, message: code.message, command: nil)
             Foundation.exit(1)
         } catch {
-            writeError(.internalError, message: AgentSecretsErrorCode.internalError.message, command: nil)
+            writeError(
+                .internalError, message: AgentSecretsErrorCode.internalError.message, command: nil)
             Foundation.exit(1)
         }
     }
@@ -48,11 +51,18 @@ enum AgentSecretsCLI {
         }
     }
 
-    private static func makeEnvelope(command: IPCCommand, request: BrokerCallRequest? = nil, secureFileRequest: SecureFileOperationRequest? = nil) -> IPCEnvelope {
-        IPCEnvelope(command: command, cliVersion: AgentSecretsConstants.cliVersion, buildID: buildID, request: request, secureFileRequest: secureFileRequest)
+    private static func makeEnvelope(
+        command: IPCCommand, request: BrokerCallRequest? = nil,
+        secureFileRequest: SecureFileOperationRequest? = nil
+    ) -> IPCEnvelope {
+        IPCEnvelope(
+            command: command, cliVersion: AgentSecretsConstants.cliVersion, buildID: buildID,
+            request: request, secureFileRequest: secureFileRequest)
     }
 
-    private static func sendIPC<Response: Decodable>(_ envelope: IPCEnvelope, responseType: Response.Type, command: IPCCommand) throws -> Response {
+    private static func sendIPC<Response: Decodable>(
+        _ envelope: IPCEnvelope, responseType: Response.Type, command: IPCCommand
+    ) throws -> Response {
         do {
             return try IPCClient.send(envelope, responseType: responseType)
         } catch let error as CLIError {
@@ -60,17 +70,21 @@ enum AgentSecretsCLI {
         } catch let code as AgentSecretsErrorCode {
             throw CLIError(code, command: command, message: code.message)
         } catch {
-            throw CLIError(.appNotRunning, command: command, message: AgentSecretsErrorCode.appNotRunning.message)
+            throw CLIError(
+                .appNotRunning, command: command,
+                message: AgentSecretsErrorCode.appNotRunning.message)
         }
     }
 
     private static func runProfiles(arguments: [String]) throws {
         guard arguments == ["--json"] else {
-            throw CLIError(.invalidRequest, command: .profiles, message: "profiles supports only --json.")
+            throw CLIError(
+                .invalidRequest, command: .profiles, message: "profiles supports only --json.")
         }
 
         let envelope = makeEnvelope(command: .profiles)
-        let response = try sendIPC(envelope, responseType: ProfileListResponse.self, command: .profiles)
+        let response = try sendIPC(
+            envelope, responseType: ProfileListResponse.self, command: .profiles)
         try writeJSON(response)
     }
 
@@ -80,14 +94,15 @@ enum AgentSecretsCLI {
         }
 
         let envelope = makeEnvelope(command: .files)
-        let response = try sendIPC(envelope, responseType: SecureFileListResponse.self, command: .files)
+        let response = try sendIPC(
+            envelope, responseType: SecureFileListResponse.self, command: .files)
         try writeJSON(response)
     }
 
-
     private static func runCall(arguments: [String]) throws {
         guard !arguments.isEmpty else {
-            throw CLIError(.invalidRequest, command: .call, message: "call requires --json or request flags.")
+            throw CLIError(
+                .invalidRequest, command: .call, message: "call requires --json or request flags.")
         }
 
         let request: BrokerCallRequest
@@ -104,7 +119,8 @@ enum AgentSecretsCLI {
             } catch let code as AgentSecretsErrorCode {
                 throw CLIError(code, command: .call, message: code.message)
             } catch {
-                throw CLIError(.invalidRequest, command: .call, message: "Invalid call JSON request.")
+                throw CLIError(
+                    .invalidRequest, command: .call, message: "Invalid call JSON request.")
             }
         } else {
             request = try parseCallFlags(arguments)
@@ -117,7 +133,8 @@ enum AgentSecretsCLI {
 
     private static func runOperate(arguments: [String]) throws {
         guard arguments == ["--json"] else {
-            throw CLIError(.invalidRequest, command: .operate, message: "operate supports only --json.")
+            throw CLIError(
+                .invalidRequest, command: .operate, message: "operate supports only --json.")
         }
 
         let input = FileHandle.standardInput.readDataToEndOfFile()
@@ -133,20 +150,25 @@ enum AgentSecretsCLI {
         } catch let code as AgentSecretsErrorCode {
             throw CLIError(code, command: .operate, message: code.message)
         } catch {
-            throw CLIError(.invalidRequest, command: .operate, message: "Invalid operate JSON request.")
+            throw CLIError(
+                .invalidRequest, command: .operate, message: "Invalid operate JSON request.")
         }
 
         let envelope = makeEnvelope(command: .operate, secureFileRequest: request)
-        let response = try sendIPC(envelope, responseType: SecureFileOperationResponse.self, command: .operate)
+        let response = try sendIPC(
+            envelope, responseType: SecureFileOperationResponse.self, command: .operate)
         try writeJSON(response)
     }
 
-
     private static func runVersion(arguments: [String]) throws {
         guard arguments == ["--json"] else {
-            throw CLIError(.invalidRequest, command: .version, message: "version supports only --json.")
+            throw CLIError(
+                .invalidRequest, command: .version, message: "version supports only --json.")
         }
-        try writeJSON(VersionResponse(ok: true, protocolVersion: AgentSecretsConstants.protocolVersion, cliVersion: AgentSecretsConstants.cliVersion, buildID: buildID))
+        try writeJSON(
+            VersionResponse(
+                ok: true, protocolVersion: AgentSecretsConstants.protocolVersion,
+                cliVersion: AgentSecretsConstants.cliVersion, buildID: buildID))
     }
 
     private static func parseCallFlags(_ arguments: [String]) throws -> BrokerCallRequest {
@@ -165,39 +187,60 @@ enum AgentSecretsCLI {
             func value(after flag: String) throws -> String {
                 let valueIndex = index + 1
                 guard valueIndex < arguments.count else {
-                    throw CLIError(.invalidRequest, command: .call, message: "Missing value for \(flag).")
+                    throw CLIError(
+                        .invalidRequest, command: .call, message: "Missing value for \(flag).")
                 }
                 return arguments[valueIndex]
             }
 
             switch flag {
             case "--json":
-                throw CLIError(.invalidRequest, command: .call, message: "--json is mutually exclusive with request flags.")
+                throw CLIError(
+                    .invalidRequest, command: .call,
+                    message: "--json is mutually exclusive with request flags.")
             case "--profile":
-                guard profile == nil else { throw CLIError(.invalidRequest, command: .call, message: "Duplicate --profile flag.") }
+                guard profile == nil else {
+                    throw CLIError(
+                        .invalidRequest, command: .call, message: "Duplicate --profile flag.")
+                }
                 profile = try value(after: flag)
                 index += 2
             case "--purpose":
-                guard purpose == nil else { throw CLIError(.invalidRequest, command: .call, message: "Duplicate --purpose flag.") }
+                guard purpose == nil else {
+                    throw CLIError(
+                        .invalidRequest, command: .call, message: "Duplicate --purpose flag.")
+                }
                 purpose = try PurposeNormalizer.normalize(value(after: flag))
                 index += 2
             case "--method":
-                guard method == nil else { throw CLIError(.invalidRequest, command: .call, message: "Duplicate --method flag.") }
+                guard method == nil else {
+                    throw CLIError(
+                        .invalidRequest, command: .call, message: "Duplicate --method flag.")
+                }
                 guard let parsed = HTTPMethod(rawValue: try value(after: flag)) else {
-                    throw CLIError(.invalidRequest, command: .call, message: "Unsupported HTTP method.")
+                    throw CLIError(
+                        .invalidRequest, command: .call, message: "Unsupported HTTP method.")
                 }
                 method = parsed
                 index += 2
             case "--path":
-                guard path == nil else { throw CLIError(.invalidRequest, command: .call, message: "Duplicate --path flag.") }
+                guard path == nil else {
+                    throw CLIError(
+                        .invalidRequest, command: .call, message: "Duplicate --path flag.")
+                }
                 let parsed = try value(after: flag)
                 guard parsed.hasPrefix("/"), !parsed.hasPrefix("//"), !parsed.contains("#") else {
-                    throw CLIError(.invalidURL, command: .call, message: AgentSecretsErrorCode.invalidURL.message)
+                    throw CLIError(
+                        .invalidURL, command: .call,
+                        message: AgentSecretsErrorCode.invalidURL.message)
                 }
                 path = parsed
                 index += 2
             case "--body":
-                guard !sawBody else { throw CLIError(.invalidRequest, command: .call, message: "Duplicate --body flag.") }
+                guard !sawBody else {
+                    throw CLIError(
+                        .invalidRequest, command: .call, message: "Duplicate --body flag.")
+                }
                 sawBody = true
                 bodyBase64 = try readBodyBase64(path: value(after: flag))
                 index += 2
@@ -205,7 +248,8 @@ enum AgentSecretsCLI {
                 let (name, value) = try parseHeader(value(after: flag))
                 let normalizedName = name.lowercased()
                 guard !seenHeaderNames.contains(normalizedName) else {
-                    throw CLIError(.invalidRequest, command: .call, message: "Duplicate header name.")
+                    throw CLIError(
+                        .invalidRequest, command: .call, message: "Duplicate header name.")
                 }
                 seenHeaderNames.insert(normalizedName)
                 headers[name] = value
@@ -233,12 +277,17 @@ enum AgentSecretsCLI {
         )
     }
 
-    private static func validatedJSONCallRequest(_ request: BrokerCallRequest) throws -> BrokerCallRequest {
+    private static func validatedJSONCallRequest(_ request: BrokerCallRequest) throws
+        -> BrokerCallRequest
+    {
         guard !request.profile.isEmpty else {
             throw CLIError(.invalidRequest, command: .call, message: "Missing profile.")
         }
-        guard request.path.hasPrefix("/"), !request.path.hasPrefix("//"), !request.path.contains("#") else {
-            throw CLIError(.invalidURL, command: .call, message: AgentSecretsErrorCode.invalidURL.message)
+        guard request.path.hasPrefix("/"), !request.path.hasPrefix("//"),
+            !request.path.contains("#")
+        else {
+            throw CLIError(
+                .invalidURL, command: .call, message: AgentSecretsErrorCode.invalidURL.message)
         }
         try HTTPValidation.validateAgentHeaders(request.headers, customAuthHeader: nil)
 
@@ -249,14 +298,18 @@ enum AgentSecretsCLI {
                 throw CLIError(.invalidRequest, command: .call, message: "Invalid body_base64.")
             }
             guard body.count <= AgentSecretsConstants.requestBodyLimit else {
-                throw CLIError(.requestTooLarge, command: .call, message: AgentSecretsErrorCode.requestTooLarge.message)
+                throw CLIError(
+                    .requestTooLarge, command: .call,
+                    message: AgentSecretsErrorCode.requestTooLarge.message)
             }
         }
         validated.requestContext = try requestContext(request.requestContext)
         return validated
     }
 
-    private static func validatedSecureFileOperationRequest(_ request: SecureFileOperationRequest) throws -> SecureFileOperationRequest {
+    private static func validatedSecureFileOperationRequest(_ request: SecureFileOperationRequest)
+        throws -> SecureFileOperationRequest
+    {
         guard !request.target.isEmpty else {
             throw CLIError(.invalidRequest, command: .operate, message: "Missing target.")
         }
@@ -271,16 +324,19 @@ enum AgentSecretsCLI {
 
     private static func parseHeader(_ raw: String) throws -> (String, String) {
         guard let colon = raw.firstIndex(of: ":") else {
-            throw CLIError(.invalidRequest, command: .call, message: "Header must be in 'Name: Value' form.")
+            throw CLIError(
+                .invalidRequest, command: .call, message: "Header must be in 'Name: Value' form.")
         }
         let name = String(raw[..<colon]).trimmingCharacters(in: .whitespacesAndNewlines)
         let valueStart = raw.index(after: colon)
         let value = String(raw[valueStart...]).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard HTTPValidation.validateHeaderName(name), !value.contains("\r"), !value.contains("\n") else {
+        guard HTTPValidation.validateHeaderName(name), !value.contains("\r"), !value.contains("\n")
+        else {
             throw CLIError(.invalidRequest, command: .call, message: "Invalid header.")
         }
         if HTTPValidation.isForbiddenHeader(name, customAuthHeader: nil) {
-            throw CLIError(.unsafeHeader, command: .call, message: AgentSecretsErrorCode.unsafeHeader.message)
+            throw CLIError(
+                .unsafeHeader, command: .call, message: AgentSecretsErrorCode.unsafeHeader.message)
         }
         return (name, value)
     }
@@ -290,14 +346,19 @@ enum AgentSecretsCLI {
         do {
             let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
             guard values.isRegularFile == true else {
-                throw CLIError(.invalidRequest, command: .call, message: "Body must be a regular file.")
+                throw CLIError(
+                    .invalidRequest, command: .call, message: "Body must be a regular file.")
             }
             if let fileSize = values.fileSize, fileSize > AgentSecretsConstants.requestBodyLimit {
-                throw CLIError(.requestTooLarge, command: .call, message: AgentSecretsErrorCode.requestTooLarge.message)
+                throw CLIError(
+                    .requestTooLarge, command: .call,
+                    message: AgentSecretsErrorCode.requestTooLarge.message)
             }
             let data = try Data(contentsOf: url, options: [.mappedIfSafe])
             guard data.count <= AgentSecretsConstants.requestBodyLimit else {
-                throw CLIError(.requestTooLarge, command: .call, message: AgentSecretsErrorCode.requestTooLarge.message)
+                throw CLIError(
+                    .requestTooLarge, command: .call,
+                    message: AgentSecretsErrorCode.requestTooLarge.message)
             }
             return data.base64EncodedString()
         } catch let error as CLIError {
@@ -320,14 +381,26 @@ enum AgentSecretsCLI {
     private static func environmentRequestContext() -> RequestContext {
         let environment = ProcessInfo.processInfo.environment
         return RequestContext(
-            harnessName: firstEnvironmentValue(named: ["AGENTSECRETS_HARNESS_NAME", "OMP_HARNESS_NAME", "PI_HARNESS_NAME", "HARNESS_NAME"], in: environment),
-            harnessSessionID: firstEnvironmentValue(named: ["AGENTSECRETS_HARNESS_SESSION_ID", "OMP_SESSION_ID", "PI_SESSION_ID", "HARNESS_SESSION_ID"], in: environment)
+            harnessName: firstEnvironmentValue(
+                named: [
+                    "AGENTSECRETS_HARNESS_NAME", "OMP_HARNESS_NAME", "PI_HARNESS_NAME",
+                    "HARNESS_NAME",
+                ], in: environment),
+            harnessSessionID: firstEnvironmentValue(
+                named: [
+                    "AGENTSECRETS_HARNESS_SESSION_ID", "OMP_SESSION_ID", "PI_SESSION_ID",
+                    "HARNESS_SESSION_ID",
+                ], in: environment)
         )
     }
 
-    private static func firstEnvironmentValue(named names: [String], in environment: [String: String]) -> String? {
+    private static func firstEnvironmentValue(
+        named names: [String], in environment: [String: String]
+    ) -> String? {
         for name in names {
-            if let value = environment[name], !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let value = environment[name],
+                !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            {
                 return value
             }
         }
@@ -337,9 +410,15 @@ enum AgentSecretsCLI {
     private static func requireProtocolVersion(in data: Data) throws {
         do {
             let object = try JSONSerialization.jsonObject(with: data)
-            guard let dictionary = object as? [String: Any] else { throw AgentSecretsErrorCode.invalidRequest }
-            guard let version = dictionary["protocol_version"] as? Int else { throw AgentSecretsErrorCode.incompatibleVersion }
-            guard version == AgentSecretsConstants.protocolVersion else { throw AgentSecretsErrorCode.incompatibleVersion }
+            guard let dictionary = object as? [String: Any] else {
+                throw AgentSecretsErrorCode.invalidRequest
+            }
+            guard let version = dictionary["protocol_version"] as? Int else {
+                throw AgentSecretsErrorCode.incompatibleVersion
+            }
+            guard version == AgentSecretsConstants.protocolVersion else {
+                throw AgentSecretsErrorCode.incompatibleVersion
+            }
         } catch let code as AgentSecretsErrorCode {
             throw code
         } catch {
@@ -353,7 +432,9 @@ enum AgentSecretsCLI {
         FileHandle.standardOutput.write(Data([0x0A]))
     }
 
-    private static func writeError(_ code: AgentSecretsErrorCode, message: String, command: IPCCommand?) {
+    private static func writeError(
+        _ code: AgentSecretsErrorCode, message: String, command: IPCCommand?
+    ) {
         do {
             switch command {
             case .profiles:
@@ -361,14 +442,19 @@ enum AgentSecretsCLI {
             case .files:
                 try writeJSON(SecureFileListResponse(ok: false, errorCode: code, message: message))
             case .version:
-                try writeJSON(VersionResponse(ok: false, protocolVersion: AgentSecretsConstants.protocolVersion, cliVersion: AgentSecretsConstants.cliVersion, buildID: buildID, errorCode: code, message: message))
+                try writeJSON(
+                    VersionResponse(
+                        ok: false, protocolVersion: AgentSecretsConstants.protocolVersion,
+                        cliVersion: AgentSecretsConstants.cliVersion, buildID: buildID,
+                        errorCode: code, message: message))
             case .call, .none:
                 try writeJSON(BrokerResponse.failure(code, message: message))
             case .operate:
                 try writeJSON(SecureFileOperationResponse.failure(code, message: message))
             }
         } catch {
-            let fallback = "{\"error_code\":\"INTERNAL_ERROR\",\"message\":\"An internal error occurred.\",\"ok\":false,\"protocol_version\":1,\"secret_exposed\":false}\n"
+            let fallback =
+                "{\"error_code\":\"INTERNAL_ERROR\",\"message\":\"An internal error occurred.\",\"ok\":false,\"protocol_version\":1,\"secret_exposed\":false}\n"
             FileHandle.standardOutput.write(Data(fallback.utf8))
         }
     }
@@ -380,7 +466,10 @@ private struct CLIError: Error {
     var message: String
     var exitCode: Int
 
-    init(_ code: AgentSecretsErrorCode, command: IPCCommand?, message: String? = nil, exitCode: Int = 1) {
+    init(
+        _ code: AgentSecretsErrorCode, command: IPCCommand?, message: String? = nil,
+        exitCode: Int = 1
+    ) {
         self.code = code
         self.command = command
         self.message = message ?? code.message

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct CopyableLabeledContent: View {
@@ -14,16 +13,7 @@ struct CopyableLabeledContent: View {
 
     var body: some View {
         LabeledContent(title) {
-            HStack(spacing: 10) {
-                Text(value)
-                    .textSelection(.enabled)
-                Button("Copy", systemImage: "doc.on.doc") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(value, forType: .string)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Copy \(copyLabel)")
-            }
+            CopyValueView(value: value, copyLabel: copyLabel)
         }
     }
 }

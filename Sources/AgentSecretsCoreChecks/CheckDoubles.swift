@@ -98,12 +98,16 @@ actor SecureFileStoredMaterialFake: SecureFileStoredMaterialManaging {
         storedSnapshot = Self.snapshot(for: plaintext)
     }
 
-    func snapshotMaterial(fileID: String, encryptedBlobPath: String) async throws -> SecureFileStoredMaterialSnapshot {
+    func snapshotMaterial(fileID: String, encryptedBlobPath: String) async throws
+        -> SecureFileStoredMaterialSnapshot
+    {
         guard let storedSnapshot else { throw AgentSecretsErrorCode.unknownSecureFile }
         return storedSnapshot
     }
 
-    func restoreMaterial(fileID: String, encryptedBlobPath: String, snapshot: SecureFileStoredMaterialSnapshot) async throws {
+    func restoreMaterial(
+        fileID: String, encryptedBlobPath: String, snapshot: SecureFileStoredMaterialSnapshot
+    ) async throws {
         storedSnapshot = snapshot
         storedPlaintext = snapshot.ciphertext
     }
@@ -132,7 +136,9 @@ actor SecureFileStoredMaterialFake: SecureFileStoredMaterialManaging {
     }
 }
 
-func waitForApprovalPromptCount(_ recorder: ApprovalPromptDisplayRecorder, atLeast expectedCount: Int) async throws {
+func waitForApprovalPromptCount(
+    _ recorder: ApprovalPromptDisplayRecorder, atLeast expectedCount: Int
+) async throws {
     for _ in 0..<100 {
         if await recorder.nonNilPromptCount() >= expectedCount {
             return
@@ -176,9 +182,10 @@ actor SecretProfileCustodyMetadataFake: SecretProfileCustodyMetadata {
         accessRuleStorage[id]
     }
 
-    func agentAccessRules(agentID: String, includeRevoked: Bool) async throws -> [AccessRule] {
-        accessRuleStorage.values.filter { rule in
-            rule.agentID == agentID && (includeRevoked || !revokedRuleStorage.contains(rule.id))
+    func revokeRulesForAgent(agentID: String, reason: String, at date: Date) async throws {
+        for rule in accessRuleStorage.values where rule.agentID == agentID && rule.revokedAt == nil
+        {
+            revokedRuleStorage.insert(rule.id)
         }
     }
 
@@ -229,7 +236,11 @@ actor ProfileSecretCustodyFake: ProfileSecretCustody {
     }
 }
 
-actor CheckRuntime: VaultStateProviding, ProfileResolving, SecureFileResolving, AgentStateStoring, ExactRulePersistence, ApprovalProviding, SecureFileApprovalProviding, SecretStoring, SecureFileMaterialProviding, ReceiptWriting, InFlightSafetyChecking, SecureFileInFlightSafetyChecking {
+actor CheckRuntime: VaultStateProviding, ProfileResolving, SecureFileResolving, AgentStateStoring,
+    ExactRulePersistence, ApprovalProviding, SecureFileApprovalProviding, SecretStoring,
+    SecureFileMaterialProviding, ReceiptWriting, InFlightSafetyChecking,
+    SecureFileInFlightSafetyChecking
+{
     private var locked = false
     private var paused = false
     private var allowLockedProfileDiscovery = false
@@ -247,8 +258,21 @@ actor CheckRuntime: VaultStateProviding, ProfileResolving, SecureFileResolving, 
     private var pausedAgents: [String: Date] = [:]
     private var blockedLinkedRuleID: String?
     private var receiptWriteError: AgentSecretsErrorCode?
+    private var invalidateOnReceipt: InFlightBlockReason?
+    private var failResolution = false
 
-    init(profiles: [SecretProfile], secureFiles: [SecureFileRecord] = [], secureFileBytes: [String: Data] = [:]) {
+    func invalidateDuringReceipt(_ reason: InFlightBlockReason) {
+        invalidateOnReceipt = reason
+    }
+
+    func failTargetResolution() {
+        failResolution = true
+    }
+
+    init(
+        profiles: [SecretProfile], secureFiles: [SecureFileRecord] = [],
+        secureFileBytes: [String: Data] = [:]
+    ) {
         self.profileStorage = profiles
         self.secureFileStorage = secureFiles
         self.secureFileBytes = secureFileBytes
@@ -273,7 +297,6 @@ actor CheckRuntime: VaultStateProviding, ProfileResolving, SecureFileResolving, 
     func setPaused(_ paused: Bool) {
         self.paused = paused
     }
-
 
     func setApprovalError(_ error: AgentSecretsErrorCode?) {
         approvalError = error
@@ -329,7 +352,10 @@ actor CheckRuntime: VaultStateProviding, ProfileResolving, SecureFileResolving, 
     func listProfiles() async throws -> [SecretProfile] { profileStorage }
 
     func resolveProfile(_ idOrName: String) async throws -> SecretProfileResolution {
-        if let exact = profileStorage.first(where: { $0.id == idOrName && $0.status != .deleted }) { return .found(exact) }
+        if failResolution { throw CocoaError(.fileReadUnknown) }
+        if let exact = profileStorage.first(where: { $0.id == idOrName && $0.status != .deleted }) {
+            return .found(exact)
+        }
         let names = profileStorage.filter { $0.displayName == idOrName && $0.status != .deleted }
         if names.isEmpty { return .unknown }
         if names.count > 1 { return .ambiguous }
@@ -339,7 +365,11 @@ actor CheckRuntime: VaultStateProviding, ProfileResolving, SecureFileResolving, 
     func listSecureFiles() async throws -> [SecureFileRecord] { secureFileStorage }
 
     func resolveSecureFile(_ idOrName: String) async throws -> SecureFileResolution {
-        if let exact = secureFileStorage.first(where: { $0.id == idOrName && $0.status != .deleted }) { return .found(exact) }
+        if failResolution { throw CocoaError(.fileReadUnknown) }
+        if let exact = secureFileStorage.first(where: { $0.id == idOrName && $0.status != .deleted }
+        ) {
+            return .found(exact)
+        }
         let names = secureFileStorage.filter { $0.displayName == idOrName && $0.status != .deleted }
         if names.isEmpty { return .unknown }
         if names.count > 1 { return .ambiguous }
@@ -376,7 +406,9 @@ actor CheckRuntime: VaultStateProviding, ProfileResolving, SecureFileResolving, 
         ruleStorage.append(rule)
     }
 
-    func secureFileRules(agentID: String, secretFileID: String) async throws -> [SecureFileOperationRule] {
+    func secureFileRules(agentID: String, secretFileID: String) async throws
+        -> [SecureFileOperationRule]
+    {
         secureFileRuleStorage.filter { $0.agentID == agentID && $0.secretFileID == secretFileID }
     }
 
@@ -390,27 +422,73 @@ actor CheckRuntime: VaultStateProviding, ProfileResolving, SecureFileResolving, 
         return approvalOutcome
     }
 
-    func requestSecureFileApproval(_ request: SecureFileApprovalRequest) async throws -> ApprovalOutcome {
+    func requestSecureFileApproval(_ request: SecureFileApprovalRequest) async throws
+        -> ApprovalOutcome
+    {
         approvalCalls += 1
         if let approvalError { throw approvalError }
         return approvalOutcome
     }
 
     func secureFileValue(fileID: String) async throws -> Data {
-        guard let data = secureFileBytes[fileID] else { throw AgentSecretsErrorCode.unknownSecureFile }
+        guard let data = secureFileBytes[fileID] else {
+            throw AgentSecretsErrorCode.unknownSecureFile
+        }
         return data
     }
-    func secretValue(forProfileID profileID: String) async throws -> String { "fixture_secret_value_12345" }
+    func secretValue(forProfileID profileID: String) async throws -> String {
+        "fixture_secret_value_12345"
+    }
     func writeReceipt(_ receipt: Receipt) async throws {
         if let receiptWriteError { throw receiptWriteError }
         receiptStorage.append(receipt)
+        if let reason = invalidateOnReceipt {
+            invalidateOnReceipt = nil
+            InFlightRegistry.shared.invalidate(
+                reason, profileID: receipt.secretID, fileID: receipt.secureFileID)
+        }
     }
-    func inFlightBlockReason(for descriptor: ExactRequestDescriptor, agentFingerprintHash: String, linkedRuleID: String?) async throws -> InFlightBlockReason? {
+
+    func markReceiptFailed(id: String, code: AgentSecretsErrorCode) async throws {
+        guard
+            let index = receiptStorage.firstIndex(where: { $0.id == id && $0.decision == .allowed })
+        else {
+            throw AgentSecretsErrorCode.internalError
+        }
+        receiptStorage[index].decision = .failed
+        receiptStorage[index].errorCode = code
+        receiptStorage[index].resultStatus = nil
+        receiptStorage[index].responseBodyBytes = 0
+    }
+
+    func markReceiptBlocked(id: String, reason: InFlightBlockReason) async throws {
+        guard
+            let index = receiptStorage.firstIndex(where: {
+                $0.id == id && ($0.decision == .allowed || $0.decision == .failed)
+            })
+        else {
+            throw AgentSecretsErrorCode.internalError
+        }
+        receiptStorage[index].decision = .blocked
+        receiptStorage[index].errorCode = .blockedInFlight
+        receiptStorage[index].inFlightBlockReason = reason.rawValue
+        receiptStorage[index].resultStatus = nil
+        receiptStorage[index].responseBodyBytes = 0
+        receiptStorage[index].redactionStatus = .notApplicable
+        receiptStorage[index].redactionApplied = false
+        receiptStorage[index].redactionReplacements = 0
+    }
+    func inFlightBlockReason(
+        for descriptor: ExactRequestDescriptor, agentFingerprintHash: String, linkedRuleID: String?
+    ) async throws -> InFlightBlockReason? {
         if let linkedRuleID, blockedLinkedRuleID == linkedRuleID { return .ruleRevoked }
         return nil
     }
 
-    func inFlightBlockReason(for descriptor: SecureFileOperationDescriptor, agentFingerprintHash: String, linkedRuleID: String?) async throws -> InFlightBlockReason? {
+    func inFlightBlockReason(
+        for descriptor: SecureFileOperationDescriptor, agentFingerprintHash: String,
+        linkedRuleID: String?
+    ) async throws -> InFlightBlockReason? {
         if let linkedRuleID, blockedLinkedRuleID == linkedRuleID { return .ruleRevoked }
         return nil
     }
@@ -447,9 +525,11 @@ final class AppStoreConnectEchoURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let authorization = request.value(forHTTPHeaderField: "Authorization") ?? ""
         let body = Data(#"{"echoed_authorization":"\#(authorization)"}"#.utf8)
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
-            "Content-Type": "application/json"
-        ])!
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: [
+                "Content-Type": "application/json"
+            ])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
@@ -468,12 +548,16 @@ final class CheckURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func startLoading() {
-        let body = Data(#"{"token":"fixture_secret_value_12345","auth":"Bearer fixture_secret_value_12345"}"#.utf8)
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
-            "Content-Type": "application/json",
-            "Set-Cookie": "session=fixture_secret_value_12345",
-            "X-Trace": "fixture_secret_value_12345"
-        ])!
+        let body = Data(
+            #"{"token":"fixture_secret_value_12345","auth":"Bearer fixture_secret_value_12345"}"#
+                .utf8)
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: [
+                "Content-Type": "application/json",
+                "Set-Cookie": "session=fixture_secret_value_12345",
+                "X-Trace": "fixture_secret_value_12345",
+            ])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
@@ -498,17 +582,21 @@ final class CrossHostRedirectURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         if request.url?.host == "api.example.com" {
-            let response = HTTPURLResponse(url: request.url!, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: [
-                "Location": "https://evil.example.net/leak"
-            ])!
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 302, httpVersion: "HTTP/1.1",
+                headerFields: [
+                    "Location": "https://evil.example.net/leak"
+                ])!
             let redirect = URLRequest(url: URL(string: "https://evil.example.net/leak")!)
             client?.urlProtocol(self, wasRedirectedTo: redirect, redirectResponse: response)
             return
         }
 
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
-            "Content-Type": "application/json"
-        ])!
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: [
+                "Content-Type": "application/json"
+            ])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(#"{"redirect":"followed"}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)

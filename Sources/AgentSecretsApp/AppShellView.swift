@@ -2,241 +2,326 @@ import AgentSecretsCore
 import SwiftUI
 
 struct AppShellView: View {
-    @EnvironmentObject private var model: AppModel
+  @EnvironmentObject private var model: AppModel
 
-    var body: some View {
-        NavigationSplitView {
-            AgentSidebarView()
-                .frame(minWidth: 280, idealWidth: 304, maxWidth: 340)
-                .navigationSplitViewColumnWidth(min: 280, ideal: 304, max: 340)
-        } detail: {
-            Group {
-                switch model.route {
-                case .vault:
-                    VaultListView()
-                case .secureFiles:
-                    SecureFilesView()
-                case .receipts:
-                    ReceiptsView(receipts: model.filteredReceipts, profileID: nil)
-                case .agents:
-                    AgentsView()
-                case .settings:
-                    SettingsView()
-                }
-            }
-            .frame(minWidth: 839, maxWidth: .infinity, maxHeight: .infinity)
+  var body: some View {
+    NavigationSplitView {
+      AgentSidebarView()
+        // Fixed width: the card grid is fixed-size content, and the detail
+        // column's minWidth (839) leaves no room for a wider sidebar at the
+        // window's minWidth (1120) — a resizable range here can't be honored.
+        .navigationSplitViewColumnWidth(280)
+    } detail: {
+      Group {
+        switch model.route {
+        case .vault:
+          VaultListView()
+        case .secureFiles:
+          SecureFilesView()
+        case .receipts:
+          ReceiptsView(receipts: model.filteredReceipts)
+        case .agents:
+          AgentsView()
+        case .settings:
+          SettingsView()
         }
-        .frame(minWidth: 1120, minHeight: 720)
+      }
+      .frame(minWidth: 839, maxWidth: .infinity, maxHeight: .infinity)
+      .toolbar {
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button {
+            if model.isPaused {
+              Task { await model.resumeAllAccess() }
+            } else {
+              AgentSecretsTips.invalidatePauseAccess()
+              Task { await model.pauseAllAccess() }
+            }
+          } label: {
+            Label(
+              model.isPaused ? "Resume Agent Access" : "Pause All Agent Access",
+              systemImage: model.isPaused ? "play.circle" : "pause.circle")
+          }
+          .accessibilityLabel(model.isPaused ? "Resume all agent access" : "Pause all agent access")
+
+          Button {
+            Task { await model.lockVault() }
+          } label: {
+            Label("Lock Vault", systemImage: "lock.fill")
+          }
+          .accessibilityLabel("Lock vault")
+        }
+      }
     }
+  }
 }
 
 private struct AgentSidebarView: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @EnvironmentObject private var model: AppModel
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let columns = [
-        GridItem(.fixed(104), spacing: 12, alignment: .top),
-        GridItem(.fixed(104), spacing: 12, alignment: .top)
+  private var vaultItems: [AgentSidebarItem] {
+    [
+      AgentSidebarItem(
+        route: .vault, title: "Vault", systemImage: "key.fill", iconColor: Theme.primaryAccent,
+        count: model.profiles.count),
+      AgentSidebarItem(
+        route: .secureFiles, title: "Files", systemImage: "doc.fill",
+        iconColor: Theme.statusOK, count: model.secureFiles.count),
     ]
+  }
 
-    private var items: [AgentSidebarItem] {
-        [
-            AgentSidebarItem(route: .vault, title: "Vault", systemImage: "key.fill", iconColor: .blue, count: model.profiles.count),
-            AgentSidebarItem(route: .secureFiles, title: "Files", systemImage: "doc.fill", iconColor: .green, count: model.secureFiles.count),
-            AgentSidebarItem(route: .receipts, title: "Receipts", systemImage: "doc.text.magnifyingglass", iconColor: .yellow, count: model.receipts.count),
-            AgentSidebarItem(route: .agents, title: "Agents", systemImage: "terminal.fill", iconColor: .cyan, count: model.agents.count),
-            AgentSidebarItem(route: .settings, title: "Settings", systemImage: "gearshape.fill", iconColor: .gray, count: nil)
-        ]
-    }
+  private var activityItems: [AgentSidebarItem] {
+    [
+      AgentSidebarItem(
+        route: .receipts, title: "Receipts", systemImage: "doc.text.magnifyingglass",
+        iconColor: Theme.statusWarning, count: model.receipts.count),
+      AgentSidebarItem(
+        route: .agents, title: "Agents", systemImage: "terminal.fill",
+        iconColor: .cyan, count: model.agents.count),
+    ]
+  }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
-                    ForEach(items) { item in
-                        AgentSidebarCard(
-                            item: item,
-                            isSelected: model.route == item.route,
-                            isPaused: model.isPaused
-                        ) {
-                            if reduceMotion {
-                                model.route = item.route
-                            } else {
-                                withAnimation(.easeInOut(duration: 0.16)) {
-                                    model.route = item.route
-                                }
-                            }
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 20)
-                .padding(.trailing, 12)
-                .padding(.top, 56)
-                .padding(.bottom, 12)
-            }
-            .scrollContentBackground(.hidden)
+  private var systemItems: [AgentSidebarItem] {
+    [
+      AgentSidebarItem(
+        route: .settings, title: "Settings", systemImage: "gearshape.fill",
+        iconColor: .gray, count: nil)
+    ]
+  }
 
-            sidebarFooter
+  var body: some View {
+    VStack(spacing: 0) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+          identityHeader
+
+          sidebarSection("Vaults", items: vaultItems)
+          sidebarSection("Activity", items: activityItems)
+          sidebarSection("System", items: systemItems)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(SidebarPalette.background)
+        .padding(.horizontal, 16)
+        .padding(.top, 24)
+        .padding(.bottom, 12)
+      }
+      .scrollContentBackground(.hidden)
+
+      sidebarFooter
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(Theme.sidebarBackground)
+  }
 
-    @ViewBuilder
-    private var sidebarFooter: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if model.isPaused {
-                Label("Agent access paused", systemImage: "pause.circle.fill")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Global pause is active")
-            }
+  private var identityHeader: some View {
+    HStack(alignment: .center, spacing: Theme.Spacing.md) {
+      VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+        Label("SecretStore", systemImage: "lock.shield.fill")
+          .font(.headline.weight(.semibold))
+          .foregroundStyle(.primary)
+        Text("Local credential firewall")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
 
-            Button {
-                Task { await model.lockVault() }
-            } label: {
-                Label("Lock Vault", systemImage: "lock.fill")
-                    .font(.callout.weight(.medium))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(SidebarPalette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+      Spacer(minLength: Theme.Spacing.sm)
+
+      Text(model.isPaused ? "Paused" : "Protected")
+        .statusCapsule(model.isPaused ? Theme.statusWarning : Theme.statusOK)
+    }
+    .padding(Theme.Spacing.md)
+    .background(
+      Theme.elevatedSurface.opacity(0.72),
+      in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+        .stroke(Theme.hairline, lineWidth: 1)
+    )
+  }
+
+  private func sidebarSection(_ title: String, items: [AgentSidebarItem]) -> some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+      Text(title)
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .textCase(.uppercase)
+        .padding(.horizontal, Theme.Spacing.sm)
+
+      VStack(spacing: Theme.Spacing.xs) {
+        ForEach(items) { item in
+          AgentSidebarRow(
+            item: item,
+            isSelected: model.route == item.route
+          ) {
+            if reduceMotion {
+              model.route = item.route
+            } else {
+              withAnimation(.snappy(duration: 0.16)) {
+                model.route = item.route
+              }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .accessibilityLabel("Lock vault")
+          }
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 12)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SidebarPalette.background)
+      }
     }
+  }
+
+  @ViewBuilder
+  private var sidebarFooter: some View {
+    VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+      if model.isPaused {
+        Label("Agent access paused", systemImage: "pause.circle.fill")
+          .font(.callout.weight(.semibold))
+          .foregroundStyle(Theme.statusWarning)
+          .accessibilityLabel("Global pause is active")
+      }
+
+      Button {
+        Task { await model.lockVault() }
+      } label: {
+        Label("Lock Vault", systemImage: "lock.fill")
+          .font(.callout.weight(.medium))
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, Theme.Spacing.md)
+          .padding(.vertical, 10)
+          .background(
+            Theme.insetSurface,
+            in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+          )
+          .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+              .stroke(Theme.hairline, lineWidth: 1)
+          )
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(.primary)
+      .accessibilityLabel("Lock vault")
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Theme.sidebarBackground)
+  }
 }
 
 private struct AgentSidebarItem: Identifiable {
-    let route: AppModel.Route
-    let title: String
-    let systemImage: String
-    let iconColor: Color
-    let count: Int?
+  let route: AppModel.Route
+  let title: String
+  let systemImage: String
+  let iconColor: Color
+  let count: Int?
 
-    var id: AppModel.Route { route }
+  var id: AppModel.Route { route }
 }
 
-private struct AgentSidebarCard: View {
-    let item: AgentSidebarItem
-    let isSelected: Bool
-    let isPaused: Bool
-    let action: () -> Void
+private struct AgentSidebarRow: View {
+  let item: AgentSidebarItem
+  let isSelected: Bool
+  let action: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorScheme) private var colorScheme
 
-    @State private var isHovered = false
+  @State private var isHovered = false
 
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(isSelected ? .white : item.iconColor)
-                    Image(systemName: item.systemImage)
-                        .font(.system(size: 14, weight: .bold))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(iconForeground)
-                }
-                .frame(width: 30, height: 30)
-
-                Spacer(minLength: 0)
-
-                Text(item.title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(textForeground)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-            }
-            .padding(12)
-            .frame(width: 104, height: 84, alignment: .leading)
-            .background(cardBackground, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                if let count = item.count {
-                    Text(formattedCount(count))
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(countForeground)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(countBackground, in: Capsule())
-                        .padding(12)
-                        .accessibilityLabel("\(count)")
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if isPaused && item.route != .settings {
-                    Image(systemName: differentiateWithoutColor ? "pause.fill" : "circle.fill")
-                        .font(.system(size: differentiateWithoutColor ? 8 : 6, weight: .bold))
-                        .foregroundStyle(.orange)
-                        .padding(10)
-                        .accessibilityHidden(true)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .scaleEffect(reduceMotion ? 1 : (isHovered ? 1.01 : 1))
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: Theme.Spacing.md) {
+        ZStack {
+          RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous)
+            .fill(isSelected ? selectedIconBackground : item.iconColor.opacity(0.16))
+          Image(systemName: item.systemImage)
+            .font(.system(size: 13, weight: .semibold))
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(isSelected ? selectedIconForeground : item.iconColor)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            if reduceMotion {
-                isHovered = hovering
-            } else {
-                withAnimation(.easeInOut(duration: 0.12)) {
-                    isHovered = hovering
-                }
-            }
+        .frame(width: 28, height: 28)
+
+        Text(item.title)
+          .font(.callout.weight(.semibold))
+          .foregroundStyle(textForeground)
+          .lineLimit(1)
+
+        Spacer(minLength: Theme.Spacing.sm)
+
+        if let count = item.count {
+          Text(formattedCount(count))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(countForeground)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(countBackground, in: Capsule())
+            .accessibilityLabel("\(count)")
         }
-        .accessibilityLabel("\(item.title), \(item.count.map { "\($0)" } ?? "no count")\(isSelected ? ", selected" : "")")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+      }
+      .padding(.vertical, 8)
+      .padding(.horizontal, 10)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(
+        rowBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous)
+      )
+      .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
     }
-
-    private var iconForeground: Color {
-        if isSelected {
-            return SidebarPalette.selected
+    .buttonStyle(.plain)
+    .onHover { hovering in
+      if reduceMotion {
+        isHovered = hovering
+      } else {
+        withAnimation(.snappy(duration: 0.16)) {
+          isHovered = hovering
         }
-        return item.route == .vault ? .white : SidebarPalette.iconDark
+      }
     }
+    .accessibilityLabel(accessibilityLabel)
+    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+  }
 
-    private var textForeground: Color {
-        isSelected ? SidebarPalette.selectedText : .white
+  private var accessibilityLabel: String {
+    var parts = [item.title]
+    if let count = item.count {
+      parts.append("\(count)")
     }
-
-    private var countForeground: Color {
-        isSelected ? SidebarPalette.selectedText : SidebarPalette.secondaryText
+    if isSelected {
+      parts.append("selected")
     }
+    return parts.joined(separator: ", ")
+  }
 
-    private var countBackground: Color {
-        isSelected ? Color.white.opacity(0.28) : Color.white.opacity(0.08)
+  private var rowBackground: Color {
+    if isSelected {
+      return Theme.sidebarSelected
     }
+    return isHovered ? Theme.elevatedSurface.opacity(0.75) : .clear
+  }
 
-    private var cardBackground: Color {
-        if isSelected {
-            return SidebarPalette.selected
-        }
-        return isHovered ? SidebarPalette.cardHover : SidebarPalette.card
+  private var textForeground: Color {
+    if isSelected {
+      return colorScheme == .dark ? .white : Color(red: 0.05, green: 0.10, blue: 0.16)
     }
+    return .primary
+  }
 
-    private func formattedCount(_ count: Int) -> String {
-        count > 999 ? "999+" : "\(count)"
+  private var countForeground: Color {
+    if isSelected {
+      return textForeground
     }
-}
+    return .secondary
+  }
 
-private enum SidebarPalette {
-    static let background = Color(red: 0.10, green: 0.09, blue: 0.08)
-    static let card = Color(red: 0.15, green: 0.15, blue: 0.14)
-    static let cardHover = Color(red: 0.19, green: 0.19, blue: 0.18)
-    static let selected = Color(red: 0.24, green: 0.63, blue: 0.20)
-    static let selectedText = iconDark
-    static let secondaryText = Color.white.opacity(0.72)
-    static let iconDark = Color(red: 0.08, green: 0.08, blue: 0.07)
+  private var countBackground: Color {
+    isSelected ? Color.white.opacity(colorScheme == .dark ? 0.18 : 0.32) : Theme.insetSurface
+  }
+
+  private var selectedIconBackground: Color {
+    colorScheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.72)
+  }
+
+  private var selectedIconForeground: Color {
+    colorScheme == .dark ? .white : Theme.primaryAccent
+  }
+
+  private func formattedCount(_ count: Int) -> String {
+    count > 999 ? "999+" : "\(count)"
+  }
 }

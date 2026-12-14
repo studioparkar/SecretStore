@@ -13,7 +13,9 @@ struct SecureFileMetadataSheet: View {
     init(file: SecureFileRecord) {
         self.file = file
         _displayName = State(initialValue: file.displayName)
-        _metadataValues = State(initialValue: SecureFileMaterialCatalog.metadataValues(for: file.materialType, from: file.metadata))
+        _metadataValues = State(
+            initialValue: SecureFileMaterialCatalog.metadataValues(
+                for: file.materialType, from: file.metadata))
     }
 
     var body: some View {
@@ -45,11 +47,13 @@ struct SecureFileMetadataSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 460)
+        .frame(width: Theme.Sheet.standard)
+        .presentationSizing(.fitted)
     }
 
     private func submit() async {
-        validationMessage = await model.updateSecureFile(file, displayName: displayName, metadata: currentMetadata())
+        validationMessage = await model.updateSecureFile(
+            file, displayName: displayName, metadata: currentMetadata())
         if validationMessage == nil {
             dismiss()
         }

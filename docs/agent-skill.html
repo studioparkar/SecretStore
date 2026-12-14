@@ -32,7 +32,7 @@
     <main class="content"><div class="page">
       <section class="hero">
         <h1>Agent skill</h1>
-        <p>The SecretStore skill teaches compatible agents how to find the signed CLI, preflight app state, use the supported JSON contracts, and respect the boundary that agents never receive raw secret material.</p>
+        <p>The SecretStore skill teaches compatible agents how to find the signed CLI, check app state and make requests without handling raw credentials.</p>
       </section>
 
       <section class="section" id="what-it-does">
@@ -49,7 +49,7 @@
         </div>
         <div class="callout warning">
           <strong>No app dependency on Node</strong>
-          SecretStore.app can copy the bundled skill directly into supported agent skill folders. The app and package remain macOS-native and do not depend on Node, npm, or the skills CLI.
+          The app and bundled instructions do not require Node, npm or a separate installer.
         </div>
       </section>
 
@@ -57,15 +57,11 @@
         <h2>Install options</h2>
         <div class="panel">
           <h3>From SecretStore.app</h3>
-          <p>Open Settings, then use <strong>Agent Skill</strong> to install the bundled skill for Claude, Codex, or a custom skills folder. Preset installs ask you to authorize the target folder so sandboxed builds can write there.</p>
+          <p>Open <strong>Settings → CLI &amp; Agent Skill</strong>. The Mac App Store edition shows the path to the bundled instructions. Standalone builds can also copy the skill into a folder you authorize.</p>
 
           <h3>From a local checkout</h3>
           <p>Run this from the repository root that contains the <code>skills/agent-secrets</code> directory:</p>
           <div class="code-block"><button class="copy-button" data-copy="#install-local-snippet">Copy</button><pre><code id="install-local-snippet">npx skills add . --skill agent-secrets -g</code></pre></div>
-
-          <h3>From a published repository URL</h3>
-          <p>Use the published SecretStore repository URL for your team or release channel:</p>
-          <div class="code-block"><button class="copy-button" data-copy="#install-repo-snippet">Copy</button><pre><code id="install-repo-snippet">npx skills add &lt;published-agentsecrets-repository-url&gt; --skill agent-secrets -g</code></pre></div>
 
           <h3>Manual installation</h3>
           <p>If your agent supports file-based skills, copy <code>skills/agent-secrets/SKILL.md</code> into that agent's skill directory using the name <code>agent-secrets</code>.</p>
@@ -75,6 +71,7 @@
       <section class="section" id="agent-workflow">
         <h2>Agent workflow taught by the skill</h2>
         <div class="panel">
+          <p>Use the exact executable path shown in Settings wherever these examples say <code>agent-secrets</code>. Do not copy the Mac App Store executable out of its app bundle.</p>
           <ol>
             <li>Run <code>agent-secrets version --json</code> and continue only when <code>ok:true</code>.</li>
             <li>Run <code>agent-secrets profiles --json</code> for token-backed API profiles.</li>

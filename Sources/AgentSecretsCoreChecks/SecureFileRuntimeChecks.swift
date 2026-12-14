@@ -54,8 +54,11 @@ extension AgentSecretsCoreChecks {
             metadata: ["key_id": "ABC123DEFG", "issuer_id": UUID().uuidString]
         )
         let runtime = CheckRuntime(profiles: [], secureFiles: [file], secureFileBytes: [file.id: Data(pem.utf8)])
+        let lockedAttemptRecorder = LockedVaultAttemptRecorder()
         await runtime.setApprovalOutcome(.allowOnce)
-        let broker = LocalBroker(vaultState: runtime, profiles: runtime, secureFiles: runtime, agents: runtime, exactRules: ExactRules(persistence: runtime), approvals: runtime, secureFileApprovals: runtime, secrets: runtime, secureFileMaterials: runtime, receipts: runtime, inFlight: runtime, secureFileInFlight: runtime)
+        let broker = LocalBroker(vaultState: runtime, profiles: runtime, secureFiles: runtime, agents: runtime, exactRules: ExactRules(persistence: runtime), approvals: runtime, secureFileApprovals: runtime, secrets: runtime, secureFileMaterials: runtime, receipts: runtime, inFlight: runtime, secureFileInFlight: runtime, lockedVaultAttemptHandler: { attempt in
+            await lockedAttemptRecorder.record(attempt)
+        })
         let peer = IPCPeer(uid: getuid(), gid: getgid(), pid: getpid(), executablePath: "/usr/bin/agent-secrets", signingStatus: .unsigned, bundleIdentifier: nil, teamIdentifier: nil, cdhash: nil)
         let identity = ProcessIdentity(pid: getpid(), parentPID: getppid(), uid: getuid(), executablePath: "/bin/zsh", signingStatus: .unsigned, bundleIdentifier: nil, teamIdentifier: nil, cdhash: nil, executableSHA256: "abc", fingerprintHash: "fixture-agent-files", displayName: "zsh", persistentRulesAllowed: true, reparented: false)
 
@@ -63,6 +66,24 @@ extension AgentSecretsCoreChecks {
         try expect(files.ok, "Secure file list response was not OK")
         try expect(files.files.count == 1, "Secure file list did not return the fixture file")
 
+        await runtime.setLocked(true)
+        let locked = await broker.handleOperateSecureFile(
+            SecureFileOperationRequest(target: file.id, operation: .publicFingerprint, purpose: "Inspect secure file while locked"),
+            peer: peer,
+            identity: identity
+        )
+        try expect(locked.ok == false && locked.errorCode == .vaultLocked, "Locked secure-file operation did not return VAULT_LOCKED")
+        let lockedAttempts = await lockedAttemptRecorder.snapshot()
+        try expect(lockedAttempts.count == 1, "Locked secure-file operation should notify once")
+        switch lockedAttempts[0].target {
+        case .secureFileOperation(let targetNameOrID, let operation):
+            try expect(targetNameOrID == file.id, "Locked secure-file notification did not preserve target")
+            try expect(operation == .publicFingerprint, "Locked secure-file notification did not preserve operation type")
+        default:
+            throw CheckFailure(description: "Locked secure-file operation produced the wrong notification target kind")
+        }
+
+        await runtime.setLocked(false)
         let response = await broker.handleOperateSecureFile(
             SecureFileOperationRequest(target: file.id, operation: .publicFingerprint, purpose: "Inspect secure file"),
             peer: peer,

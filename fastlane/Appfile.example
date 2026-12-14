@@ -1,7 +1,0 @@
-# Copy to fastlane/Appfile locally if you use fastlane, then replace values.
-# Do not commit your real Apple ID or team identifiers.
-
-app_identifier ENV.fetch("AGENTSECRETS_BUNDLE_ID", "com.example.agentsecrets")
-apple_id ENV.fetch("APPLE_ID", "APPLE_ID@example.com")
-team_id ENV.fetch("ASC_TEAM_ID", "YOURTEAMID")
-itc_team_id ENV.fetch("ASC_TEAM_ID", "YOURTEAMID")

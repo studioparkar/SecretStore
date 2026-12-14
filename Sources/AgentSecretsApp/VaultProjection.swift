@@ -32,13 +32,20 @@ struct VaultProjection {
 
     func snapshot(for inputs: Inputs, now: Date = .now) -> Snapshot {
         let filteredProfiles = filteredProfiles(from: inputs.profiles, query: inputs.searchText)
-        let filteredSecureFiles = filteredSecureFiles(from: inputs.secureFiles, query: inputs.secureFileFilter)
+        let filteredSecureFiles = filteredSecureFiles(
+            from: inputs.secureFiles, query: inputs.secureFileFilter)
         let filteredAgents = filteredAgents(from: inputs.agents, query: inputs.agentFilter)
         let filteredReceipts = filteredReceipts(from: inputs.receipts, query: inputs.receiptFilter)
-        let activeRuleCounts = activeRuleCounts(from: inputs.rules, secureFileRules: inputs.secureFileRules, now: now)
-        let receiptsByOwner = filteredReceiptsByOwner(from: filteredReceipts)
+        // Owner-scoped receipt lists no longer expose a search box, so they must
+        // ignore the global Receipts-screen query. Sort newest-first (matching
+        // filteredReceipts(from:query:)) but keep every receipt for the owner.
+        let sortedReceipts = inputs.receipts.sorted { $0.occurredAt > $1.occurredAt }
+        let activeRuleCounts = activeRuleCounts(
+            from: inputs.rules, secureFileRules: inputs.secureFileRules, now: now)
+        let receiptsByOwner = filteredReceiptsByOwner(from: sortedReceipts)
         let profilesDueForRotation = profilesDueForRotation(from: inputs.profiles, now: now)
-        let secureFilesDueForRotation = secureFilesDueForRotation(from: inputs.secureFiles, now: now)
+        let secureFilesDueForRotation = secureFilesDueForRotation(
+            from: inputs.secureFiles, now: now)
 
         return Snapshot(
             filteredProfiles: filteredProfiles,
@@ -52,7 +59,9 @@ struct VaultProjection {
             activeRuleCountsBySecureFileID: activeRuleCounts.bySecureFileID,
             profilesDueForRotation: profilesDueForRotation,
             secureFilesDueForRotation: secureFilesDueForRotation,
-            rotationSummaryText: rotationSummaryText(profileCount: profilesDueForRotation.count, fileCount: secureFilesDueForRotation.count)
+            rotationSummaryText: rotationSummaryText(
+                profileCount: profilesDueForRotation.count,
+                fileCount: secureFilesDueForRotation.count)
         )
     }
 
@@ -65,7 +74,8 @@ struct VaultProjection {
         )
     }
 
-    func rotationState(for secureFile: SecureFileRecord, now: Date = .now) -> RotationReminderState {
+    func rotationState(for secureFile: SecureFileRecord, now: Date = .now) -> RotationReminderState
+    {
         RotationReminderPolicy.state(
             now: now,
             lastRotatedAt: secureFile.lastRotatedAt,
@@ -74,7 +84,8 @@ struct VaultProjection {
         )
     }
 
-    private func filteredProfiles(from profiles: [SecretProfile], query: String) -> [SecretProfile] {
+    private func filteredProfiles(from profiles: [SecretProfile], query: String) -> [SecretProfile]
+    {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedQuery.isEmpty else {
             return profiles.filter { $0.status != .deleted }
@@ -82,14 +93,14 @@ struct VaultProjection {
 
         return profiles.filter { profile in
             profile.status != .deleted
-                && (
-                    profile.displayName.localizedStandardContains(trimmedQuery)
-                        || profile.baseHost.localizedStandardContains(trimmedQuery)
-                )
+                && (profile.displayName.localizedStandardContains(trimmedQuery)
+                    || profile.baseHost.localizedStandardContains(trimmedQuery))
         }
     }
 
-    private func filteredSecureFiles(from secureFiles: [SecureFileRecord], query: String) -> [SecureFileRecord] {
+    private func filteredSecureFiles(from secureFiles: [SecureFileRecord], query: String)
+        -> [SecureFileRecord]
+    {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedQuery.isEmpty else {
             return secureFiles.filter { $0.status != .deleted }
@@ -97,10 +108,8 @@ struct VaultProjection {
 
         return secureFiles.filter { secureFile in
             secureFile.status != .deleted
-                && (
-                    secureFile.displayName.localizedStandardContains(trimmedQuery)
-                        || secureFile.materialType.rawValue.localizedStandardContains(trimmedQuery)
-                )
+                && (secureFile.displayName.localizedStandardContains(trimmedQuery)
+                    || secureFile.materialType.rawValue.localizedStandardContains(trimmedQuery))
         }
     }
 
@@ -133,7 +142,7 @@ struct VaultProjection {
                 receipt.exactPath,
                 receipt.errorCode?.rawValue,
                 receipt.method?.rawValue,
-                receipt.decision.rawValue
+                receipt.decision.rawValue,
             ]
             .compactMap(\.self)
             .contains { $0.localizedStandardContains(trimmedQuery) }
@@ -153,14 +162,17 @@ struct VaultProjection {
         }
 
         var countsBySecureFileID: [String: Int] = [:]
-        for rule in secureFileRules where rule.revokedAt == nil && (rule.expiresAt ?? .distantFuture) > now {
+        for rule in secureFileRules
+        where rule.revokedAt == nil && (rule.expiresAt ?? .distantFuture) > now {
             countsBySecureFileID[rule.secretFileID, default: 0] += 1
         }
 
         return (countsByProfileID, countsByAgentID, countsBySecureFileID)
     }
 
-    private func filteredReceiptsByOwner(from receipts: [Receipt]) -> (byProfileID: [String: [Receipt]], bySecureFileID: [String: [Receipt]]) {
+    private func filteredReceiptsByOwner(from receipts: [Receipt]) -> (
+        byProfileID: [String: [Receipt]], bySecureFileID: [String: [Receipt]]
+    ) {
         var receiptsByProfileID: [String: [Receipt]] = [:]
         var receiptsBySecureFileID: [String: [Receipt]] = [:]
         for receipt in receipts {
@@ -174,7 +186,9 @@ struct VaultProjection {
         return (receiptsByProfileID, receiptsBySecureFileID)
     }
 
-    private func profilesDueForRotation(from profiles: [SecretProfile], now: Date) -> [SecretProfile] {
+    private func profilesDueForRotation(from profiles: [SecretProfile], now: Date)
+        -> [SecretProfile]
+    {
         profiles.filter { profile in
             guard profile.status != .deleted else { return false }
             let state = rotationState(for: profile, now: now)
@@ -182,7 +196,9 @@ struct VaultProjection {
         }
     }
 
-    private func secureFilesDueForRotation(from secureFiles: [SecureFileRecord], now: Date) -> [SecureFileRecord] {
+    private func secureFilesDueForRotation(from secureFiles: [SecureFileRecord], now: Date)
+        -> [SecureFileRecord]
+    {
         secureFiles.filter { secureFile in
             guard secureFile.status != .deleted else { return false }
             let state = rotationState(for: secureFile, now: now)
@@ -195,11 +211,14 @@ struct VaultProjection {
         case (0, 0):
             return "No rotation reminders are due."
         case (_, 0):
-            return "\(profileCount) API \(profileCount == 1 ? "secret needs" : "secrets need") rotation soon."
+            return
+                "\(profileCount) API \(profileCount == 1 ? "secret needs" : "secrets need") rotation soon."
         case (0, _):
-            return "\(fileCount) secure \(fileCount == 1 ? "file needs" : "files need") rotation soon."
+            return
+                "\(fileCount) secure \(fileCount == 1 ? "file needs" : "files need") rotation soon."
         default:
-            return "\(profileCount) API \(profileCount == 1 ? "secret" : "secrets") and \(fileCount) secure \(fileCount == 1 ? "file need" : "files need") rotation soon."
+            return
+                "\(profileCount) API \(profileCount == 1 ? "secret" : "secrets") and \(fileCount) secure \(fileCount == 1 ? "file need" : "files need") rotation soon."
         }
     }
 }

@@ -1,6 +1,26 @@
 SecretStore
 Copyright 2026 Studio Parkar
 
-SecretStore is licensed under the Apache License, Version 2.0.
+This repository is licensed under the Functional Source License, Version 1.1,
+ALv2 Future License (FSL-1.1-ALv2). See LICENSE.md.
 
-The SecretStore name, app icon, and Studio Parkar marks are trademarks of Studio Parkar. The Apache License does not grant trademark rights.
+The following directories are licensed under the MIT License instead. Each
+contains its own LICENSE file:
+
+  Sources/AgentSecretsCLI/   the agent-secrets command-line interface
+  skills/agent-secrets/      the agent-secrets agent skill
+
+The agent-secrets CLI binary links the FSL-1.1-ALv2 licensed core
+(Sources/AgentSecretsCore/), so a built binary is also subject to
+FSL-1.1-ALv2.
+
+The June 2026 preview snapshot (commit 5cd736a) was released under the Apache
+License, Version 2.0, and stays available under those terms. Releases from
+December 2026 onward are FSL-1.1-ALv2, and each one converts to Apache-2.0 two
+years after it is published.
+
+Trademarks: "SecretStore" and the SecretStore app icon are trademarks of
+Studio Parkar. Neither license grants any right to use the SecretStore name or
+icon. Builds you make from this source must not be distributed under the
+SecretStore name or icon, or in a way that suggests they are official
+Studio Parkar releases.

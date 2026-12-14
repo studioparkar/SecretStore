@@ -17,7 +17,10 @@ public struct ExactRequestDescriptor: Sendable, Equatable {
     public var authType: AuthType
     public var tokenVersion: Int
 
-    public init(agentFingerprintHash: String, profileID: String, method: HTTPMethod, baseHost: String, exactPath: String, requestBodySHA256: String?, authType: AuthType, tokenVersion: Int) {
+    public init(
+        agentFingerprintHash: String, profileID: String, method: HTTPMethod, baseHost: String,
+        exactPath: String, requestBodySHA256: String?, authType: AuthType, tokenVersion: Int
+    ) {
         self.agentFingerprintHash = agentFingerprintHash
         self.profileID = profileID
         self.method = method
@@ -28,7 +31,10 @@ public struct ExactRequestDescriptor: Sendable, Equatable {
         self.tokenVersion = tokenVersion
     }
 
-    public init(agentFingerprintHash: String, profile: SecretProfile, request: BrokerCallRequest, body: Data?) {
+    public init(
+        agentFingerprintHash: String, profile: SecretProfile, request: BrokerCallRequest,
+        body: Data?
+    ) {
         self.init(
             agentFingerprintHash: agentFingerprintHash,
             profileID: profile.id,
@@ -54,7 +60,12 @@ public struct SecureFileOperationDescriptor: Sendable, Equatable {
     public var requestBodySHA256: String?
     public var fileVersion: Int
 
-    public init(agentFingerprintHash: String, secretFileID: String, materialType: SecretMaterialType, operationType: SecureFileOperationType, method: HTTPMethod?, baseHost: String?, exactPath: String?, requestHeaders: [String: String], requestBodySHA256: String?, fileVersion: Int) {
+    public init(
+        agentFingerprintHash: String, secretFileID: String, materialType: SecretMaterialType,
+        operationType: SecureFileOperationType, method: HTTPMethod?, baseHost: String?,
+        exactPath: String?, requestHeaders: [String: String], requestBodySHA256: String?,
+        fileVersion: Int
+    ) {
         self.agentFingerprintHash = agentFingerprintHash
         self.secretFileID = secretFileID
         self.materialType = materialType
@@ -68,7 +79,8 @@ public struct SecureFileOperationDescriptor: Sendable, Equatable {
     }
 
     public var descriptorSHA256: String {
-        let normalizedHeaders = requestHeaders
+        let normalizedHeaders =
+            requestHeaders
             .map { key, value in [key.lowercased(), value] }
             .sorted { $0[0] < $1[0] }
         let object: [String: AnyHashable] = [
@@ -77,9 +89,10 @@ public struct SecureFileOperationDescriptor: Sendable, Equatable {
             "method": method?.rawValue ?? "",
             "base_host": baseHost ?? "",
             "exact_path": exactPath ?? "",
-            "headers": normalizedHeaders.map { "\($0[0]):\($0[1])" }.joined(separator: "\n")
+            "headers": normalizedHeaders.map { "\($0[0]):\($0[1])" }.joined(separator: "\n"),
         ]
-        let canonical = object
+        let canonical =
+            object
             .sorted { $0.key < $1.key }
             .map { "\($0.key)=\($0.value)" }
             .joined(separator: "\n")
@@ -98,7 +111,11 @@ private struct SecureFileOperationExactFacts: Sendable, Equatable {
     var inputSHA256: String?
     var fileVersion: Int
 
-    init(agentID: String, secretFileID: String, materialType: SecretMaterialType, operationType: SecureFileOperationType, operationDescriptorSHA256: String, inputSHA256: String?, fileVersion: Int) {
+    init(
+        agentID: String, secretFileID: String, materialType: SecretMaterialType,
+        operationType: SecureFileOperationType, operationDescriptorSHA256: String,
+        inputSHA256: String?, fileVersion: Int
+    ) {
         self.agentID = agentID
         self.secretFileID = secretFileID
         self.materialType = materialType
@@ -125,7 +142,8 @@ public protocol ExactRulePersistence: Sendable {
     func exactRuleAgentID(forFingerprintHash fingerprintHash: String) async throws -> String?
     func profileRules(agentID: String, profileID: String) async throws -> [AccessRule]
     func saveProfileRule(_ rule: AccessRule) async throws
-    func secureFileRules(agentID: String, secretFileID: String) async throws -> [SecureFileOperationRule]
+    func secureFileRules(agentID: String, secretFileID: String) async throws
+        -> [SecureFileOperationRule]
     func saveSecureFileRule(_ rule: SecureFileOperationRule) async throws
 }
 
@@ -146,7 +164,10 @@ public struct ExactRuleAuthorizationRejection: Sendable, Equatable {
     public var linkedRuleID: String?
     public var shouldPauseAgent: Bool
 
-    public init(code: AgentSecretsErrorCode, decision: Decision?, approvalType: ApprovalType?, linkedRuleID: String?, shouldPauseAgent: Bool = false) {
+    public init(
+        code: AgentSecretsErrorCode, decision: Decision?, approvalType: ApprovalType?,
+        linkedRuleID: String?, shouldPauseAgent: Bool = false
+    ) {
         self.code = code
         self.decision = decision
         self.approvalType = approvalType
@@ -169,61 +190,119 @@ public struct ExactRules: Sendable {
         self.persistence = persistence
     }
 
-    public func reusableProfileRule(for descriptor: ExactRequestDescriptor, now: Date) async throws -> AccessRule? {
-        guard let agentID = try await persistence.exactRuleAgentID(forFingerprintHash: descriptor.agentFingerprintHash) else {
+    public func reusableProfileRule(for descriptor: ExactRequestDescriptor, now: Date) async throws
+        -> AccessRule?
+    {
+        guard
+            let agentID = try await persistence.exactRuleAgentID(
+                forFingerprintHash: descriptor.agentFingerprintHash)
+        else {
             return nil
         }
-        let rules = try await persistence.profileRules(agentID: agentID, profileID: descriptor.profileID)
-        return Self.selectReusableProfileRule(from: rules, agentID: agentID, descriptor: descriptor, now: now)
+        let rules = try await persistence.profileRules(
+            agentID: agentID, profileID: descriptor.profileID)
+        return Self.selectReusableProfileRule(
+            from: rules, agentID: agentID, descriptor: descriptor, now: now)
     }
 
-    public func reusableSecureFileRule(for descriptor: SecureFileOperationDescriptor, now: Date) async throws -> SecureFileOperationRule? {
-        guard let agentID = try await persistence.exactRuleAgentID(forFingerprintHash: descriptor.agentFingerprintHash) else {
+    public func reusableSecureFileRule(for descriptor: SecureFileOperationDescriptor, now: Date)
+        async throws -> SecureFileOperationRule?
+    {
+        guard
+            let agentID = try await persistence.exactRuleAgentID(
+                forFingerprintHash: descriptor.agentFingerprintHash)
+        else {
             return nil
         }
-        let rules = try await persistence.secureFileRules(agentID: agentID, secretFileID: descriptor.secretFileID)
-        return Self.selectReusableSecureFileRule(from: rules, agentID: agentID, descriptor: descriptor, now: now)
+        let rules = try await persistence.secureFileRules(
+            agentID: agentID, secretFileID: descriptor.secretFileID)
+        return Self.selectReusableSecureFileRule(
+            from: rules, agentID: agentID, descriptor: descriptor, now: now)
     }
 
-    public func reusableProfileAuthorization(for descriptor: ExactRequestDescriptor, now: Date) async throws -> ExactRuleAuthorization? {
-        guard let rule = try await reusableProfileRule(for: descriptor, now: now) else { return nil }
+    public func reusableProfileAuthorization(for descriptor: ExactRequestDescriptor, now: Date)
+        async throws -> ExactRuleAuthorization?
+    {
+        guard let rule = try await reusableProfileRule(for: descriptor, now: now) else {
+            return nil
+        }
         return Self.authorization(for: rule)
     }
 
-    public func reusableSecureFileAuthorization(for descriptor: SecureFileOperationDescriptor, now: Date) async throws -> ExactRuleAuthorization? {
-        guard let rule = try await reusableSecureFileRule(for: descriptor, now: now) else { return nil }
+    public func reusableSecureFileAuthorization(
+        for descriptor: SecureFileOperationDescriptor, now: Date
+    ) async throws -> ExactRuleAuthorization? {
+        guard let rule = try await reusableSecureFileRule(for: descriptor, now: now) else {
+            return nil
+        }
         return Self.authorization(for: rule)
     }
 
-    public func applyProfileApprovalOutcome(_ outcome: ApprovalOutcome, descriptor: ExactRequestDescriptor, persistentRulesAllowed: Bool, now: Date) async throws -> ExactRuleAuthorizationResult {
-        try await applyApprovalOutcome(outcome, persistentRulesAllowed: persistentRulesAllowed, now: now) { scope, expiresAt in
+    public func applyProfileApprovalOutcome(
+        _ outcome: ApprovalOutcome, descriptor: ExactRequestDescriptor,
+        persistentRulesAllowed: Bool, now: Date
+    ) async throws -> ExactRuleAuthorizationResult {
+        try await applyApprovalOutcome(
+            outcome, persistentRulesAllowed: persistentRulesAllowed, now: now
+        ) { scope, expiresAt in
             try await saveProfileRuleID(for: descriptor, scope: scope, expiresAt: expiresAt)
         }
     }
 
-    public func applySecureFileApprovalOutcome(_ outcome: ApprovalOutcome, descriptor: SecureFileOperationDescriptor, persistentRulesAllowed: Bool, now: Date) async throws -> ExactRuleAuthorizationResult {
-        try await applyApprovalOutcome(outcome, persistentRulesAllowed: persistentRulesAllowed, now: now) { scope, expiresAt in
+    public func applySecureFileApprovalOutcome(
+        _ outcome: ApprovalOutcome, descriptor: SecureFileOperationDescriptor,
+        persistentRulesAllowed: Bool, now: Date
+    ) async throws -> ExactRuleAuthorizationResult {
+        try await applyApprovalOutcome(
+            outcome, persistentRulesAllowed: persistentRulesAllowed, now: now
+        ) { scope, expiresAt in
             try await saveSecureFileRuleID(for: descriptor, scope: scope, expiresAt: expiresAt)
         }
     }
 
-    private static func selectReusableProfileRule(from rules: [AccessRule], agentID: String, descriptor: ExactRequestDescriptor, now: Date) -> AccessRule? {
+    public static func isActive(
+        _ rule: AccessRule, for descriptor: ExactRequestDescriptor, agentID: String, now: Date
+    ) -> Bool {
+        rule.bindsExactly(to: descriptor, agentID: agentID) && rule.isReusableExactRule(at: now)
+    }
+
+    public static func isActive(
+        _ rule: SecureFileOperationRule, for descriptor: SecureFileOperationDescriptor,
+        agentID: String, now: Date
+    ) -> Bool {
+        rule.bindsExactly(
+            to: SecureFileOperationExactFacts(agentID: agentID, descriptor: descriptor))
+            && rule.isReusableExactRule(at: now)
+    }
+
+    private static func selectReusableProfileRule(
+        from rules: [AccessRule], agentID: String, descriptor: ExactRequestDescriptor, now: Date
+    ) -> AccessRule? {
         rules
-            .filter { $0.bindsExactly(to: descriptor, agentID: agentID) && $0.isReusableExactRule(at: now) }
+            .filter { isActive($0, for: descriptor, agentID: agentID, now: now) }
             .sorted(by: preferReusableRule)
             .first
     }
 
-    private static func selectReusableSecureFileRule(from rules: [SecureFileOperationRule], agentID: String, descriptor: SecureFileOperationDescriptor, now: Date) -> SecureFileOperationRule? {
+    private static func selectReusableSecureFileRule(
+        from rules: [SecureFileOperationRule], agentID: String,
+        descriptor: SecureFileOperationDescriptor, now: Date
+    ) -> SecureFileOperationRule? {
         let facts = SecureFileOperationExactFacts(agentID: agentID, descriptor: descriptor)
-        return rules
+        return
+            rules
             .filter { $0.bindsExactly(to: facts) && $0.isReusableExactRule(at: now) }
             .sorted(by: preferReusableRule)
             .first
     }
 
-    private func saveProfileRuleID(for descriptor: ExactRequestDescriptor, scope: RuleScope, expiresAt: Date?) async throws -> String {
-        guard let agentID = try await persistence.exactRuleAgentID(forFingerprintHash: descriptor.agentFingerprintHash) else {
+    private func saveProfileRuleID(
+        for descriptor: ExactRequestDescriptor, scope: RuleScope, expiresAt: Date?
+    ) async throws -> String {
+        guard
+            let agentID = try await persistence.exactRuleAgentID(
+                forFingerprintHash: descriptor.agentFingerprintHash)
+        else {
             throw AgentSecretsErrorCode.internalError
         }
         let rule = AccessRule(
@@ -242,8 +321,13 @@ public struct ExactRules: Sendable {
         return rule.id
     }
 
-    private func saveSecureFileRuleID(for descriptor: SecureFileOperationDescriptor, scope: RuleScope, expiresAt: Date?) async throws -> String {
-        guard let agentID = try await persistence.exactRuleAgentID(forFingerprintHash: descriptor.agentFingerprintHash) else {
+    private func saveSecureFileRuleID(
+        for descriptor: SecureFileOperationDescriptor, scope: RuleScope, expiresAt: Date?
+    ) async throws -> String {
+        guard
+            let agentID = try await persistence.exactRuleAgentID(
+                forFingerprintHash: descriptor.agentFingerprintHash)
+        else {
             throw AgentSecretsErrorCode.internalError
         }
         let rule = SecureFileOperationRule(
@@ -261,24 +345,40 @@ public struct ExactRules: Sendable {
         return rule.id
     }
 
-    private func applyApprovalOutcome(_ outcome: ApprovalOutcome, persistentRulesAllowed: Bool, now: Date, saveRuleID: (_ scope: RuleScope, _ expiresAt: Date?) async throws -> String) async throws -> ExactRuleAuthorizationResult {
+    private func applyApprovalOutcome(
+        _ outcome: ApprovalOutcome, persistentRulesAllowed: Bool, now: Date,
+        saveRuleID: (_ scope: RuleScope, _ expiresAt: Date?) async throws -> String
+    ) async throws -> ExactRuleAuthorizationResult {
         let approvalType = outcome.approvalType
         switch outcome {
         case .deny:
-            return .rejected(ExactRuleAuthorizationRejection(code: .approvalDenied, decision: .denied, approvalType: approvalType, linkedRuleID: nil))
+            return .rejected(
+                ExactRuleAuthorizationRejection(
+                    code: .approvalDenied, decision: .denied, approvalType: approvalType,
+                    linkedRuleID: nil))
         case .denyAndPause:
-            return .rejected(ExactRuleAuthorizationRejection(code: .approvalDenied, decision: .denied, approvalType: approvalType, linkedRuleID: nil, shouldPauseAgent: true))
+            return .rejected(
+                ExactRuleAuthorizationRejection(
+                    code: .approvalDenied, decision: .denied, approvalType: approvalType,
+                    linkedRuleID: nil, shouldPauseAgent: true))
         case .allowOnce:
-            return .authorized(ExactRuleAuthorization(approvalType: approvalType, linkedRuleID: nil))
+            return .authorized(
+                ExactRuleAuthorization(approvalType: approvalType, linkedRuleID: nil))
         case .temporary15m:
-            let ruleID = try await saveRuleID(.temporary15m, now.addingTimeInterval(Self.temporaryRuleTTL))
-            return .authorized(ExactRuleAuthorization(approvalType: approvalType, linkedRuleID: ruleID))
+            let ruleID = try await saveRuleID(
+                .temporary15m, now.addingTimeInterval(Self.temporaryRuleTTL))
+            return .authorized(
+                ExactRuleAuthorization(approvalType: approvalType, linkedRuleID: ruleID))
         case .persistentExact:
             guard persistentRulesAllowed else {
-                return .rejected(ExactRuleAuthorizationRejection(code: .approvalDenied, decision: .denied, approvalType: approvalType, linkedRuleID: nil))
+                return .rejected(
+                    ExactRuleAuthorizationRejection(
+                        code: .approvalDenied, decision: .denied, approvalType: approvalType,
+                        linkedRuleID: nil))
             }
             let ruleID = try await saveRuleID(.persistentExact, nil)
-            return .authorized(ExactRuleAuthorization(approvalType: approvalType, linkedRuleID: ruleID))
+            return .authorized(
+                ExactRuleAuthorization(approvalType: approvalType, linkedRuleID: ruleID))
         }
     }
 
@@ -291,42 +391,35 @@ public struct ExactRules: Sendable {
     }
 }
 
-private extension AccessRule {
-    func bindsExactly(to descriptor: ExactRequestDescriptor, agentID: String) -> Bool {
-        self.agentID == agentID &&
-        secretID == descriptor.profileID &&
-        method == descriptor.method &&
-        baseHost == descriptor.baseHost &&
-        exactPath == descriptor.exactPath &&
-        requestBodySHA256 == descriptor.requestBodySHA256 &&
-        authType == descriptor.authType &&
-        tokenVersion == descriptor.tokenVersion
+extension AccessRule {
+    fileprivate func bindsExactly(to descriptor: ExactRequestDescriptor, agentID: String) -> Bool {
+        self.agentID == agentID && secretID == descriptor.profileID && method == descriptor.method
+            && baseHost == descriptor.baseHost && exactPath == descriptor.exactPath
+            && requestBodySHA256 == descriptor.requestBodySHA256 && authType == descriptor.authType
+            && tokenVersion == descriptor.tokenVersion
     }
 
-    func isReusableExactRule(at now: Date) -> Bool {
+    fileprivate func isReusableExactRule(at now: Date) -> Bool {
         revokedAt == nil && (expiresAt.map { $0 > now } ?? true)
     }
 }
 
-private extension SecureFileOperationRule {
+extension SecureFileOperationRule {
 
-    func bindsExactly(to facts: SecureFileOperationExactFacts) -> Bool {
-        agentID == facts.agentID &&
-        secretFileID == facts.secretFileID &&
-        materialType == facts.materialType &&
-        operationType == facts.operationType &&
-        operationDescriptorSHA256 == facts.operationDescriptorSHA256 &&
-        inputSHA256 == facts.inputSHA256 &&
-        fileVersion == facts.fileVersion
+    fileprivate func bindsExactly(to facts: SecureFileOperationExactFacts) -> Bool {
+        agentID == facts.agentID && secretFileID == facts.secretFileID
+            && materialType == facts.materialType && operationType == facts.operationType
+            && operationDescriptorSHA256 == facts.operationDescriptorSHA256
+            && inputSHA256 == facts.inputSHA256 && fileVersion == facts.fileVersion
     }
 
-    func isReusableExactRule(at now: Date) -> Bool {
+    fileprivate func isReusableExactRule(at now: Date) -> Bool {
         revokedAt == nil && (expiresAt.map { $0 > now } ?? true)
     }
 }
 
-private extension RuleScope {
-    var approvalType: ApprovalType {
+extension RuleScope {
+    fileprivate var approvalType: ApprovalType {
         switch self {
         case .temporary15m: .temporary15m
         case .persistentExact: .persistentExact
@@ -354,7 +447,8 @@ extension AccessRule: ExactRuleRecord {}
 extension SecureFileOperationRule: ExactRuleRecord {}
 
 extension MetadataStore: ExactRulePersistence {
-    public func exactRuleAgentID(forFingerprintHash fingerprintHash: String) async throws -> String? {
+    public func exactRuleAgentID(forFingerprintHash fingerprintHash: String) async throws -> String?
+    {
         try agentProfile(fingerprintHash: fingerprintHash)?.id
     }
 
@@ -366,7 +460,9 @@ extension MetadataStore: ExactRulePersistence {
         try upsertAccessRule(rule)
     }
 
-    public func secureFileRules(agentID: String, secretFileID: String) async throws -> [SecureFileOperationRule] {
+    public func secureFileRules(agentID: String, secretFileID: String) async throws
+        -> [SecureFileOperationRule]
+    {
         try listOperationRules(secretFileID: secretFileID, agentID: agentID, includeRevoked: true)
     }
 

@@ -26,12 +26,6 @@ Build/
 *.mobileprovision
 *.provisionprofile
 ExportOptions.plist
-fastlane/.env*
-fastlane/report.xml
-fastlane/screenshots/
-fastlane/metadata/
-fastlane/precheck_report.xml
-
 
 # Local databases and runtime state
 *.sqlite
@@ -48,6 +42,7 @@ fastlane/precheck_report.xml
 !.env.example
 *.pem
 *.p12
+*.p8
 *.cer
 *.key
 *.secret
@@ -68,3 +63,8 @@ Icon?
 .Trashes
 vendor/
 .bundle/
+
+# fastlane run output
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/test_output/

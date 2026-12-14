@@ -26,6 +26,19 @@ func expectThrowsCode(_ expected: AgentSecretsErrorCode, _ operation: () throws 
     throw CheckFailure(description: "Expected \(expected.rawValue), no error thrown")
 }
 
+actor LockedVaultAttemptRecorder {
+    private var attempts: [LockedVaultAttempt] = []
+
+    func record(_ attempt: LockedVaultAttempt) {
+        attempts.append(attempt)
+    }
+
+    func snapshot() -> [LockedVaultAttempt] {
+        attempts
+    }
+}
+
+
 
 extension AgentSecretsCoreChecks {
     static func repositoryRoot() throws -> URL {

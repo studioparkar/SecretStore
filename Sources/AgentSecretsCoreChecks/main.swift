@@ -1,10 +1,9 @@
-import AgentSecretsCore
-
 enum AgentSecretsCoreChecks {
     static func run() async throws {
         try checkPurposeNormalization()
         try checkHeaderValidation()
         try checkURLResolution()
+        try checkServiceCatalog()
         try checkRedaction()
         try await checkMetadataRulesAndRetention()
         try checkRotationReminderPolicy()
@@ -14,7 +13,6 @@ enum AgentSecretsCoreChecks {
         try checkCLIInstaller()
         try checkTouchIDUnlockContract()
         try checkAgentSkillInstaller()
-        try checkCLISignatureMetadata()
         try checkLocalDataResetModule()
         try checkIPCProtocolModule()
         try await checkReceiptAuditModule()

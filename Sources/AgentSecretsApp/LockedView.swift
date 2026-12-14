@@ -1,104 +1,174 @@
-import AppKit
 import AgentSecretsCore
-import SwiftUI
+import AppKit
 import Combine
+import SwiftUI
 
 struct LockedView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var confirmationPassphrase = ""
+    @State private var confirmationPassword = ""
+    @State private var isPasswordVisible = false
     @State private var isPrivacyPolicyPresented = false
+    @FocusState private var focusedField: PasswordField?
+    @State private var lastFocusedField: PasswordField = .password
+
+    private enum PasswordField: Hashable { case password, confirmation }
 
     var body: some View {
-        VStack(spacing: 24) {
-            Image(systemName: "lock.shield")
-                .font(.system(size: 56, weight: .semibold))
-                .accessibilityHidden(true)
+        VStack(spacing: 0) {
+            VStack(spacing: 24) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
+                        .fill(Theme.primaryAccent.opacity(0.14))
+                        .frame(width: 88, height: 88)
+                    RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
+                        .stroke(Theme.primaryAccent.opacity(0.24), lineWidth: 1)
+                        .frame(width: 88, height: 88)
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 42, weight: .semibold))
+                        .foregroundStyle(Theme.primaryAccent)
+                        .accessibilityHidden(true)
+                }
 
-            VStack(spacing: 8) {
-                Text("SecretStore")
-                    .font(.largeTitle.bold())
-                Text(model.requiresPassphraseSetup
-                     ? "Set up a new vault passphrase. The vault stays local, secrets stay in Keychain, and agents only receive redacted responses."
-                     : "Local-only credential firewall for agent API calls. Secrets stay in Keychain and agents receive redacted responses only.")
+                VStack(spacing: 10) {
+                    Text("SecretStore")
+                        .font(.system(size: 38, weight: .bold, design: .default))
+                    Text(
+                        model.requiresPassphraseSetup
+                            ? "Create a local vault password."
+                            : "Unlock approved agent access."
+                    )
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 560)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                SecureField(model.requiresPassphraseSetup ? "Create passphrase" : "Passphrase", text: $model.passphrase)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(handlePrimaryAction)
-                    .accessibilityLabel(model.requiresPassphraseSetup ? "Create vault passphrase" : "Vault passphrase")
-
-                if model.requiresPassphraseSetup {
-                    SecureField("Confirm passphrase", text: $confirmationPassphrase)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit(handlePrimaryAction)
-                        .accessibilityLabel("Confirm vault passphrase")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 520)
                 }
 
-                if let unlockError = model.unlockError {
-                    Text(unlockError)
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                        .accessibilityLabel("Failed attempt delay message: \(unlockError)")
-                } else {
-                    Text(model.requiresPassphraseSetup
-                         ? "First launch requires an app passphrase. After setup, you can optionally enable Touch ID."
-                         : "Vault locks on launch, idle timeout, manual lock, session lock, and sleep.")
+                VStack(alignment: .leading, spacing: 10) {
+                    passwordField(
+                        model.requiresPassphraseSetup ? "Create password" : "Password",
+                        text: $model.passphrase,
+                        field: .password,
+                        accessibilityLabel: model.requiresPassphraseSetup
+                            ? "Create vault password" : "Vault password"
+                    )
+
+                    if model.requiresPassphraseSetup {
+                        passwordField(
+                            "Confirm password",
+                            text: $confirmationPassword,
+                            field: .confirmation,
+                            accessibilityLabel: "Confirm vault password"
+                        )
+                    }
+
+                    Toggle("Show password", isOn: $isPasswordVisible)
+                        .toggleStyle(.checkbox)
+                        .accessibilityLabel("Show password")
+
+                    if let unlockError = model.unlockError {
+                        Label(unlockError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.red)
+                            .accessibilityLabel("Failed attempt delay message: \(unlockError)")
+                    } else {
+                        Label(
+                            model.requiresPassphraseSetup
+                                ? "Create a password. Touch ID comes next."
+                                : "Relocks on launch, idle, manual lock, session lock, and sleep.",
+                            systemImage: model.requiresPassphraseSetup ? "key.fill" : "timer"
+                        )
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .frame(width: 420)
+                .padding(Theme.Spacing.lg)
+                .background(
+                    Theme.insetSurface,
+                    in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+                        .stroke(Theme.hairline, lineWidth: 1)
+                }
+                .frame(width: 430)
 
-            HStack(spacing: 12) {
-                Button(model.requiresPassphraseSetup ? "Set Up Vault" : "Unlock", action: handlePrimaryAction)
+                HStack(spacing: 12) {
+                    Button(
+                        model.requiresPassphraseSetup ? "Set Up Vault" : "Unlock",
+                        action: handlePrimaryAction
+                    )
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .accessibilityLabel(model.requiresPassphraseSetup ? "Set up vault passphrase" : "Unlock vault")
+                    .accessibilityLabel(
+                        model.requiresPassphraseSetup
+                            ? "Set up vault password" : "Unlock vault")
+                    if model.settings.touchIDAvailable && model.settings.touchIDEnabled {
+                        Button("Use Touch ID") { model.unlockWithTouchID() }
+                            .accessibilityLabel("Unlock with Touch ID")
+                    }
 
-                if model.settings.touchIDAvailable && model.settings.touchIDEnabled {
-                    Button("Use Touch ID") { model.unlockWithTouchID() }
-                        .accessibilityLabel("Unlock with Touch ID")
+                    Button("Quit") { NSApplication.shared.terminate(nil) }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel("Quit SecretStore")
                 }
 
-                Button("Quit") { NSApplication.shared.terminate(nil) }
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityLabel("Quit SecretStore")
-            }
-
-            if model.requiresPassphraseSetup {
-                VStack(alignment: .leading, spacing: 10) {
-                    Divider()
-                    Text("Privacy Policy")
-                        .font(.headline)
-                    Text("SecretStore stores your lock verifier and tokens locally on this Mac, keeps secure-file blobs encrypted on disk with keys in Keychain, writes local redacted receipts, and does not upload secrets, analytics, or telemetry.")
+                if model.requiresPassphraseSetup {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Divider()
+                        Label("Privacy Policy", systemImage: "hand.raised.fill")
+                            .font(.headline)
+                        Text(
+                            "Your vault stays on this Mac. Tests and approved requests send credentials to the service you choose."
+                        )
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("View Full Privacy Policy") {
-                        isPrivacyPolicyPresented = true
+                        Button("View Full Privacy Policy") {
+                            isPrivacyPolicyPresented = true
+                        }
+                        .accessibilityLabel("View full privacy policy")
                     }
-                    .accessibilityLabel("View full privacy policy")
+                    .frame(maxWidth: 560, alignment: .leading)
                 }
-                .frame(maxWidth: 560, alignment: .leading)
-            }
 
-            if let launchError = model.runtime.launchError {
-                Text("Launch setup failed: \(launchError)")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: 560)
+                if let launchError = model.runtime.launchError {
+                    Text("Launch setup failed: \(launchError)")
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: 560)
+                }
             }
+            .padding(44)
+            .background(
+                Theme.elevatedSurface,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous)
+                    .stroke(Theme.hairline, lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.05), radius: 24, y: 10)
+            .frame(maxWidth: 660)
         }
-        .padding(48)
+        .padding(.horizontal, 48)
+        .padding(.vertical, 44)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            Theme.appBackground
+                .ignoresSafeArea()
+        }
         .onChange(of: model.isLocked) { _, isLocked in
             if !isLocked {
-                confirmationPassphrase = ""
+                confirmationPassword = ""
+                isPasswordVisible = false
             }
+        }
+        .onChange(of: focusedField) { _, newValue in
+            if let newValue { lastFocusedField = newValue }
+        }
+        .onChange(of: isPasswordVisible) { _, _ in
+            DispatchQueue.main.async { focusedField = lastFocusedField }
         }
         .onAppear {
             // Covers locking while the app is focused-but-idle: the user is present,
@@ -108,7 +178,9 @@ struct LockedView: View {
                 model.unlockWithTouchID(auto: true)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+        .onReceive(
+            NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+        ) { _ in
             model.unlockWithTouchID(auto: true)
         }
         .sheet(isPresented: $isPrivacyPolicyPresented) {
@@ -116,16 +188,39 @@ struct LockedView: View {
         }
     }
 
+    @ViewBuilder
+    private func passwordField(
+        _ title: String,
+        text: Binding<String>,
+        field: PasswordField,
+        accessibilityLabel: String
+    ) -> some View {
+        if isPasswordVisible {
+            TextField(title, text: text)
+                .textFieldStyle(.roundedBorder)
+                .focused($focusedField, equals: field)
+                .onSubmit(handlePrimaryAction)
+                .accessibilityLabel(accessibilityLabel)
+        } else {
+            SecureField(title, text: text)
+                .textFieldStyle(.roundedBorder)
+                .focused($focusedField, equals: field)
+                .onSubmit(handlePrimaryAction)
+                .accessibilityLabel(accessibilityLabel)
+        }
+    }
+
     private func handlePrimaryAction() {
         if model.requiresPassphraseSetup {
             let trimmed = model.passphrase.trimmingCharacters(in: .whitespacesAndNewlines)
-            let confirmation = confirmationPassphrase.trimmingCharacters(in: .whitespacesAndNewlines)
+            let confirmation = confirmationPassword.trimmingCharacters(
+                in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, !confirmation.isEmpty else {
-                model.unlockError = "Enter your passphrase twice to confirm it."
+                model.unlockError = "Enter your password twice to confirm it."
                 return
             }
             guard trimmed == confirmation else {
-                model.unlockError = "Passphrases do not match."
+                model.unlockError = "Passwords do not match."
                 return
             }
         }

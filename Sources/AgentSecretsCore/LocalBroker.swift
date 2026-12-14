@@ -40,7 +40,11 @@ public struct ApprovalRequest: Sendable, Equatable {
     public var persistentRulesAllowed: Bool
     public var bodyByteCount: Int
 
-    public init(agent: AgentProfile, profile: SecretProfile, purpose: String, descriptor: ExactRequestDescriptor, destructive: Bool, persistentRulesAllowed: Bool, bodyByteCount: Int = 0) {
+    public init(
+        agent: AgentProfile, profile: SecretProfile, purpose: String,
+        descriptor: ExactRequestDescriptor, destructive: Bool, persistentRulesAllowed: Bool,
+        bodyByteCount: Int = 0
+    ) {
         self.agent = agent
         self.profile = profile
         self.purpose = purpose
@@ -74,7 +78,6 @@ public protocol AgentStateStoring: Sendable {
     func pauseAgent(fingerprintHash: String, until: Date) async throws
 }
 
-
 public protocol ApprovalProviding: Sendable {
     func requestApproval(_ request: ApprovalRequest) async throws -> ApprovalOutcome
 }
@@ -85,24 +88,37 @@ public protocol SecretStoring: Sendable {
 
 public protocol ReceiptWriting: Sendable {
     func writeReceipt(_ receipt: Receipt) async throws
+    func markReceiptBlocked(id: String, reason: InFlightBlockReason) async throws
+    func markReceiptFailed(id: String, code: AgentSecretsErrorCode) async throws
 }
 
 public protocol InFlightSafetyChecking: Sendable {
-    func inFlightBlockReason(for descriptor: ExactRequestDescriptor, agentFingerprintHash: String, linkedRuleID: String?) async throws -> InFlightBlockReason?
+    func inFlightBlockReason(
+        for descriptor: ExactRequestDescriptor, agentFingerprintHash: String, linkedRuleID: String?
+    ) async throws -> InFlightBlockReason?
 }
 
-public struct NoopSecureFileBridge: SecureFileResolving, SecureFileApprovalProviding, SecureFileMaterialProviding, SecureFileInFlightSafetyChecking, Sendable {
+public struct NoopSecureFileBridge: SecureFileResolving, SecureFileApprovalProviding,
+    SecureFileMaterialProviding, SecureFileInFlightSafetyChecking, Sendable
+{
     public init() {}
 
     public func listSecureFiles() async throws -> [SecureFileRecord] { [] }
-    public func resolveSecureFile(_ idOrName: String) async throws -> SecureFileResolution { .unknown }
-    public func requestSecureFileApproval(_ request: SecureFileApprovalRequest) async throws -> ApprovalOutcome {
+    public func resolveSecureFile(_ idOrName: String) async throws -> SecureFileResolution {
+        .unknown
+    }
+    public func requestSecureFileApproval(_ request: SecureFileApprovalRequest) async throws
+        -> ApprovalOutcome
+    {
         throw AgentSecretsErrorCode.approvalDenied
     }
     public func secureFileValue(fileID: String) async throws -> Data {
         throw AgentSecretsErrorCode.unknownSecureFile
     }
-    public func inFlightBlockReason(for descriptor: SecureFileOperationDescriptor, agentFingerprintHash: String, linkedRuleID: String?) async throws -> InFlightBlockReason? { nil }
+    public func inFlightBlockReason(
+        for descriptor: SecureFileOperationDescriptor, agentFingerprintHash: String,
+        linkedRuleID: String?
+    ) async throws -> InFlightBlockReason? { nil }
 }
 
 public final class LocalBroker: IPCBrokerHandling, @unchecked Sendable {
@@ -110,6 +126,7 @@ public final class LocalBroker: IPCBrokerHandling, @unchecked Sendable {
     private let profiles: any ProfileResolving
     private let secureFiles: any SecureFileResolving
     private let brokeredAttempts: BrokeredAttemptFlow
+    private let receiptAudit: ReceiptAudit
 
     public init(
         vaultState: any VaultStateProviding,
@@ -125,12 +142,17 @@ public final class LocalBroker: IPCBrokerHandling, @unchecked Sendable {
         inFlight: any InFlightSafetyChecking,
         secureFileInFlight: any SecureFileInFlightSafetyChecking = NoopSecureFileBridge(),
         httpClient: HTTPBrokerClient = HTTPBrokerClient(),
-        secureFileOperationCatalog: SecureFileOperationCatalog? = nil
+        secureFileOperationCatalog: SecureFileOperationCatalog? = nil,
+        lockedVaultAttemptHandler: (@Sendable (LockedVaultAttempt) async -> Void)? = nil
     ) {
         self.vaultState = vaultState
         self.profiles = profiles
         self.secureFiles = secureFiles
-        let operationCatalog = secureFileOperationCatalog ?? SecureFileOperationCatalog(appStoreConnectExecutor: DefaultSecureFileOperator(httpClient: httpClient))
+        self.receiptAudit = ReceiptAudit(writer: receipts)
+        let operationCatalog =
+            secureFileOperationCatalog
+            ?? SecureFileOperationCatalog(
+                appStoreConnectExecutor: DefaultSecureFileOperator(httpClient: httpClient))
         self.brokeredAttempts = BrokeredAttemptFlow(
             vaultState: vaultState,
             profiles: profiles,
@@ -145,55 +167,71 @@ public final class LocalBroker: IPCBrokerHandling, @unchecked Sendable {
             receipts: receipts,
             inFlight: inFlight,
             secureFileInFlight: secureFileInFlight,
-            httpClient: httpClient
+            httpClient: httpClient,
+            lockedVaultAttemptHandler: lockedVaultAttemptHandler
         )
     }
 
-    public func handleProfiles(peer: IPCPeer, identity: ProcessIdentity) async -> ProfileListResponse {
+    public func handleIPCFailure(_ code: AgentSecretsErrorCode) async -> BrokerResponse {
         do {
-            let locked = try await vaultState.isVaultLocked()
-            let allowDiscovery = try await vaultState.allowProfileDiscoveryWhileLocked()
-            guard !(locked && !allowDiscovery) else {
-                return ProfileListResponse(ok: false, errorCode: .vaultLocked, message: AgentSecretsErrorCode.vaultLocked.message)
+            let id = try await receiptAudit.recordSystemEvent(
+                decision: ReceiptAudit.decision(for: code), errorCode: code)
+            return .failure(code, receiptID: id)
+        } catch {
+            return .failure(.internalError)
+        }
+    }
+
+    private func requireDiscoveryAccess() async throws {
+        if try await vaultState.isVaultLocked() {
+            guard try await vaultState.allowProfileDiscoveryWhileLocked() else {
+                throw AgentSecretsErrorCode.vaultLocked
             }
-            guard !(try await vaultState.isGloballyPaused()) else {
-                return ProfileListResponse(ok: false, errorCode: .paused, message: AgentSecretsErrorCode.paused.message)
-            }
+        }
+        if try await vaultState.isGloballyPaused() { throw AgentSecretsErrorCode.paused }
+    }
+
+    public func handleProfiles(peer: IPCPeer, identity: ProcessIdentity) async
+        -> ProfileListResponse
+    {
+        do {
+            try await requireDiscoveryAccess()
             let all = try await profiles.listProfiles()
             let visible = all.filter { $0.status != .deleted }
-            return ProfileListResponse(ok: true, profiles: visible.map(ProfileSummary.init(profile:)))
-        } catch let code as AgentSecretsErrorCode {
-            return ProfileListResponse(ok: false, errorCode: code, message: code.message)
+            return ProfileListResponse(
+                ok: true, profiles: visible.map(ProfileSummary.init(profile:)))
         } catch {
-            return ProfileListResponse(ok: false, errorCode: .internalError, message: AgentSecretsErrorCode.internalError.message)
+            let failure = await handleIPCFailure(error as? AgentSecretsErrorCode ?? .internalError)
+            return ProfileListResponse(
+                ok: false, errorCode: failure.errorCode, message: failure.message)
         }
     }
 
-    public func handleFiles(peer: IPCPeer, identity: ProcessIdentity) async -> SecureFileListResponse {
+    public func handleFiles(peer: IPCPeer, identity: ProcessIdentity) async
+        -> SecureFileListResponse
+    {
         do {
-            let locked = try await vaultState.isVaultLocked()
-            let allowDiscovery = try await vaultState.allowProfileDiscoveryWhileLocked()
-            guard !(locked && !allowDiscovery) else {
-                return SecureFileListResponse(ok: false, errorCode: .vaultLocked, message: AgentSecretsErrorCode.vaultLocked.message)
-            }
-            guard !(try await vaultState.isGloballyPaused()) else {
-                return SecureFileListResponse(ok: false, errorCode: .paused, message: AgentSecretsErrorCode.paused.message)
-            }
+            try await requireDiscoveryAccess()
             let all = try await secureFiles.listSecureFiles()
             let visible = all.filter { $0.status != .deleted }
-            return SecureFileListResponse(ok: true, files: visible.map(SecureFileSummary.init(file:)))
-        } catch let code as AgentSecretsErrorCode {
-            return SecureFileListResponse(ok: false, errorCode: code, message: code.message)
+            return SecureFileListResponse(
+                ok: true, files: visible.map(SecureFileSummary.init(file:)))
         } catch {
-            return SecureFileListResponse(ok: false, errorCode: .internalError, message: AgentSecretsErrorCode.internalError.message)
+            let failure = await handleIPCFailure(error as? AgentSecretsErrorCode ?? .internalError)
+            return SecureFileListResponse(
+                ok: false, errorCode: failure.errorCode, message: failure.message)
         }
     }
 
-    public func handleOperateSecureFile(_ request: SecureFileOperationRequest, peer: IPCPeer, identity: ProcessIdentity) async -> SecureFileOperationResponse {
+    public func handleOperateSecureFile(
+        _ request: SecureFileOperationRequest, peer: IPCPeer, identity: ProcessIdentity
+    ) async -> SecureFileOperationResponse {
         await brokeredAttempts.handleSecureFileOperation(request, identity: identity)
     }
 
-    public func handleCall(_ request: BrokerCallRequest, peer: IPCPeer, identity: ProcessIdentity) async -> BrokerResponse {
+    public func handleCall(_ request: BrokerCallRequest, peer: IPCPeer, identity: ProcessIdentity)
+        async -> BrokerResponse
+    {
         await brokeredAttempts.handleProfileCall(request, identity: identity)
     }
 }

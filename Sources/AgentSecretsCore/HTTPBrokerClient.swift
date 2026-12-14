@@ -34,7 +34,10 @@ public struct BrokerHTTPResult: Sendable, Equatable {
     public var finalHost: String
     public var redirectCount: Int
 
-    public init(status: Int, headers: [String: String], bodyText: String, bodyBytes: Int, finalHost: String, redirectCount: Int) {
+    public init(
+        status: Int, headers: [String: String], bodyText: String, bodyBytes: Int, finalHost: String,
+        redirectCount: Int
+    ) {
         self.status = status
         self.headers = headers
         self.bodyText = bodyText
@@ -51,20 +54,29 @@ public final class HTTPBrokerClient: @unchecked Sendable {
         self.protocolClasses = protocolClasses
     }
 
-    public func execute(profile: SecretProfile, method: HTTPMethod, path: String, headers: [String: String], body: Data?, authentication: BrokerAuthentication) async throws -> BrokerHTTPResult {
+    public func execute(
+        profile: SecretProfile, method: HTTPMethod, path: String, headers: [String: String],
+        body: Data?, authentication: BrokerAuthentication
+    ) async throws -> BrokerHTTPResult {
         guard (body?.count ?? 0) <= AgentSecretsConstants.requestBodyLimit else {
             throw AgentSecretsErrorCode.requestTooLarge
         }
-        try HTTPValidation.validateAgentHeaders(headers, customAuthHeader: authentication.authType == .customHeader ? authentication.customHeaderName : nil)
+        try HTTPValidation.validateAgentHeaders(
+            headers,
+            customAuthHeader: authentication.authType == .customHeader
+                ? authentication.customHeaderName : nil)
         let url = try HTTPValidation.resolvedURL(baseURL: profile.baseURL, path: path)
         guard let host = url.host?.lowercased(), host == profile.baseHost.lowercased() else {
             throw AgentSecretsErrorCode.invalidURL
         }
-        guard !authentication.headerName.isEmpty, HTTPValidation.validateHeaderName(authentication.headerName) else {
+        guard !authentication.headerName.isEmpty,
+            HTTPValidation.validateHeaderName(authentication.headerName)
+        else {
             throw AgentSecretsErrorCode.invalidRequest
         }
 
-        var request = URLRequest(url: url, timeoutInterval: AgentSecretsConstants.httpTimeoutSeconds)
+        var request = URLRequest(
+            url: url, timeoutInterval: AgentSecretsConstants.httpTimeoutSeconds)
         request.httpMethod = method.rawValue
         request.httpBody = body
         for (name, value) in headers {
@@ -72,7 +84,9 @@ public final class HTTPBrokerClient: @unchecked Sendable {
         }
         request.setValue(authentication.headerValue, forHTTPHeaderField: authentication.headerName)
 
-        let redirectDelegate = RedirectDelegate(allowedHost: host, authHeaderName: authentication.headerName, authHeaderValue: authentication.headerValue)
+        let redirectDelegate = RedirectDelegate(
+            allowedHost: host, authHeaderName: authentication.headerName,
+            authHeaderValue: authentication.headerValue)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = AgentSecretsConstants.httpTimeoutSeconds
         configuration.timeoutIntervalForResource = AgentSecretsConstants.httpTimeoutSeconds
@@ -81,16 +95,26 @@ public final class HTTPBrokerClient: @unchecked Sendable {
         if let protocolClasses {
             configuration.protocolClasses = protocolClasses
         }
-        let session = URLSession(configuration: configuration, delegate: redirectDelegate, delegateQueue: nil)
+        let session = URLSession(
+            configuration: configuration, delegate: redirectDelegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
         do {
+            try Task.checkCancellation()
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw AgentSecretsErrorCode.networkError }
-            guard !(await redirectDelegate.rejected) else { throw AgentSecretsErrorCode.networkError }
-            guard data.count <= AgentSecretsConstants.responseBodyLimit else { throw AgentSecretsErrorCode.responseTooLarge }
+            guard let http = response as? HTTPURLResponse else {
+                throw AgentSecretsErrorCode.networkError
+            }
+            guard !(await redirectDelegate.rejected) else {
+                throw AgentSecretsErrorCode.networkError
+            }
+            guard data.count <= AgentSecretsConstants.responseBodyLimit else {
+                throw AgentSecretsErrorCode.responseTooLarge
+            }
             let responseHeaders = normalizedHeaders(from: http)
-            guard HTTPValidation.responseIsTextual(headers: responseHeaders, data: data), let text = String(data: data, encoding: .utf8) else {
+            guard HTTPValidation.responseIsTextual(headers: responseHeaders, data: data),
+                let text = String(data: data, encoding: .utf8)
+            else {
                 throw AgentSecretsErrorCode.unsupportedResponseType
             }
             return BrokerHTTPResult(
@@ -111,36 +135,47 @@ public final class HTTPBrokerClient: @unchecked Sendable {
     // Credential probe — used only for UI test feedback.
     // It still uses the broker's same-host redirect guard so a test request
     // never forwards a credential-bearing header to an unexpected host.
-    public func probe(baseURL: String, path: String, authType: AuthType, secret: String, customHeaderName: String?) async -> (statusCode: Int?, message: String) {
+    public func probe(
+        baseURL: String, path: String, authType: AuthType, secret: String, customHeaderName: String?
+    ) async -> (statusCode: Int?, message: String) {
         guard let url = try? HTTPValidation.resolvedURL(baseURL: baseURL, path: path),
-              let host = url.host?.lowercased() else {
+            let host = url.host?.lowercased()
+        else {
             return (nil, "Invalid URL.")
         }
-        let auth = BrokerAuthentication(authType: authType, secret: secret, customHeaderName: customHeaderName)
+        let auth = BrokerAuthentication(
+            authType: authType, secret: secret, customHeaderName: customHeaderName)
         guard !auth.headerName.isEmpty, HTTPValidation.validateHeaderName(auth.headerName) else {
             return (nil, "Invalid auth configuration.")
         }
-        if authType == .customHeader && HTTPValidation.isForbiddenHeader(auth.headerName, customAuthHeader: nil) {
+        if authType == .customHeader
+            && HTTPValidation.isForbiddenHeader(auth.headerName, customAuthHeader: nil)
+        {
             return (nil, "Invalid auth configuration.")
         }
-        var request = URLRequest(url: url, timeoutInterval: AgentSecretsConstants.httpTimeoutSeconds)
+        var request = URLRequest(
+            url: url, timeoutInterval: AgentSecretsConstants.httpTimeoutSeconds)
         request.httpMethod = "GET"
         request.setValue(auth.headerValue, forHTTPHeaderField: auth.headerName)
-        let redirectDelegate = RedirectDelegate(allowedHost: host, authHeaderName: auth.headerName, authHeaderValue: auth.headerValue)
+        let redirectDelegate = RedirectDelegate(
+            allowedHost: host, authHeaderName: auth.headerName, authHeaderValue: auth.headerValue)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = AgentSecretsConstants.httpTimeoutSeconds
         configuration.timeoutIntervalForResource = AgentSecretsConstants.httpTimeoutSeconds
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         if let protocolClasses { configuration.protocolClasses = protocolClasses }
-        let session = URLSession(configuration: configuration, delegate: redirectDelegate, delegateQueue: nil)
+        let session = URLSession(
+            configuration: configuration, delegate: redirectDelegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         do {
             let (_, response) = try await session.data(for: request)
             guard !(await redirectDelegate.rejected) else { return (nil, "Redirect rejected.") }
             guard let http = response as? HTTPURLResponse else { return (nil, "No HTTP response.") }
             let ok = (200..<300).contains(http.statusCode)
-            return (http.statusCode, "HTTP \(http.statusCode)\(ok ? " — credentials accepted" : "")")
+            return (
+                http.statusCode, "HTTP \(http.statusCode)\(ok ? " — credentials accepted" : "")"
+            )
         } catch {
             return (nil, "Request failed.")
         }
@@ -191,12 +226,17 @@ private final class RedirectDelegate: NSObject, URLSessionTaskDelegate, @uncheck
         get async { await state.rejected }
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+    ) async -> URLRequest? {
         guard (try? await state.next()) != nil else {
             await state.reject()
             return nil
         }
-        guard let url = request.url, url.scheme?.lowercased() == "https", url.host?.lowercased() == allowedHost else {
+        guard let url = request.url, url.scheme?.lowercased() == "https",
+            url.host?.lowercased() == allowedHost
+        else {
             await state.reject()
             return nil
         }

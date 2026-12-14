@@ -1,0 +1,72 @@
+name: Bug report
+description: Something in SecretStore or the agent-secrets CLI doesn't work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Security vulnerabilities do not belong here.** Report them privately: https://github.com/studioparkar/SecretStore/security/advisories/new
+
+        Never paste API tokens, passphrases, private keys (`.p8`, PEM), Keychain items, `Authorization` headers or unredacted responses. Use throwaway test credentials and replace sensitive values with `REDACTED`.
+  - type: input
+    id: version
+    attributes:
+      label: SecretStore version and build
+      description: From Settings → Runtime Info (Version and Build).
+      placeholder: "1.0 (202612141030)"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "macOS 26.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: distribution
+    attributes:
+      label: Which build are you using?
+      options:
+        - Mac App Store
+        - Self-built from this repository
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps. For CLI problems, include the command you ran.
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. Include the CLI JSON output (especially `error_code`) with sensitive values replaced.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Anything else that helps, such as the agent or harness you used.
+    validations:
+      required: false
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: No secrets
+      options:
+        - label: I confirm this report contains no secrets, tokens, passphrases, private keys or unredacted responses.
+          required: true

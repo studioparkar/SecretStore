@@ -95,6 +95,7 @@
             <li>For secure files: agent + file + material type + operation type + descriptor hash + input hash + file version.</li>
             <li>Revoked and expired rules are ignored. If multiple reusable exact rules match, persistent rules win before newer temporary rules.</li>
           </ul>
+          <p>Host suggestions for custom profiles come from static, offline public metadata or a typed website. They never use tokens, never persist automatically, and do not change exact-rule matching.</p>
           <div class="callout warning">
             <strong>Version changes revoke trust</strong>
             Rotating a token or replacing secure file material revokes previously saved rules so old trust does not carry forward silently. Rotation reminders are local, non-blocking app UI; they never authorize, deny, or delay brokered calls.

@@ -52,7 +52,7 @@
             <li>Quit every running <code>SecretStore</code> / <code>AgentSecretsApp</code> process before judging a replacement build; a stale in-memory process can survive after the bundle is replaced.</li>
             <li>If you are testing against existing local data, do <strong>not</strong> rely on the ad-hoc <code>Scripts/package_app.sh</code> output. That build is fine for packaging smoke checks and clean-user testing, but it does not carry the team-bound Keychain access group needed to reopen an existing vault.</li>
             <li>For local developer installs that must preserve existing data, install the Xcode <code>Debug</code> app build that uses <code>Resources/Entitlements/AgentSecretsApp.Debug.entitlements</code> and the matching CLI debug entitlements.</li>
-            <li>Verify the app is using the standard runtime path <code>~/Library/Application Support/AgentSecrets/</code>, not a containerized <code>~/Library/Containers/…</code> path.</li>
+            <li>Sandboxed builds use the app container for Application Support. Do not move vault files between builds manually.</li>
           </ul>
         </div>
       </section>
@@ -61,9 +61,9 @@
         <h2>CLI install issues</h2>
         <div class="panel">
           <ul>
-            <li>The app installs a managed binary into App Support and then creates or refreshes the user shim in <code>~/.local/bin</code>.</li>
-            <li>Archive/export builds should embed a signed <code>agent-secrets</code> binary at <code>Contents/Resources/bin/agent-secrets</code>. If the app reports missing CLI authentication metadata, rebuild from the <code>AgentSecretsApp</code> scheme so the bundled CLI is signed and copied into the app.</li>
-            <li>If the shim path is occupied by a different binary, SecretStore will not silently overwrite it unless it matches the bundled content.</li>
+            <li>Run the exact executable shown in <strong>Settings → CLI &amp; Agent Skill</strong>. Quote paths that contain spaces.</li>
+            <li>Mac App Store builds require the helper inside the current app at <code>Contents/MacOS/agent-secrets</code>. Update old aliases instead of copying the executable.</li>
+            <li>In standalone builds, <strong>Install CLI</strong> refreshes the managed binary. If macOS blocks execution and you see <strong>Repair CLI</strong>, use it to reinstall and test the bundled copy.</li>
           </ul>
         </div>
       </section>

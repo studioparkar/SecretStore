@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest an improvement to SecretStore, the agent-secrets CLI or the docs.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        SecretStore is built to keep raw secrets away from agents. Requests for secret export, environment injection, dotenv writers, cloud sync or telemetry are out of scope.
+
+        Never paste API tokens, passphrases, private keys or other secrets.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How you would like it to work. For CLI changes, show the command or JSON you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: For example the service or API involved, or the agent or harness you use.
+    validations:
+      required: false
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: No secrets
+      options:
+        - label: I confirm this request contains no secrets, tokens, passphrases or private keys.
+          required: true

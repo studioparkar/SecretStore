@@ -4,7 +4,7 @@ import SwiftUI
 struct ReceiptsView: View {
     @EnvironmentObject private var model: AppModel
     let receipts: [Receipt]
-    let profileID: String?
+    var isEmbedded: Bool = false
     @State private var selectedReceiptID: Receipt.ID?
 
     var selectedReceipt: Receipt? {
@@ -12,9 +12,24 @@ struct ReceiptsView: View {
         return receipts.first { $0.id == selectedReceiptID }
     }
 
+    @ViewBuilder
     var body: some View {
+        if isEmbedded {
+            content
+        } else {
+            content
+                .navigationTitle("Receipts")
+                .searchable(
+                    text: $model.receiptFilter,
+                    prompt: Text(
+                        "Filter by date, agent, profile, decision, host, method, error code, or status code"
+                    )
+                )
+        }
+    }
+
+    private var content: some View {
         GeometryReader { proxy in
-            let isEmbedded = profileID != nil
             let useCompactLayout = isEmbedded || proxy.size.width < 780
 
             Group {
@@ -26,31 +41,28 @@ struct ReceiptsView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
-        .navigationTitle("Receipts")
     }
 
     private var receiptList: some View {
         List(receipts, selection: $selectedReceiptID) { receipt in
-            ReceiptRow(receipt: receipt)
+            ReceiptRow(
+                receipt: receipt,
+                isSelected: selectedReceiptID == receipt.id
+                    || (selectedReceiptID == nil && receipt.id == receipts.first?.id)
+            )
+            .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.paneBackground)
         .accessibilityLabel("Receipt timeline list")
-    }
-
-    private var filterBar: some View {
-        HStack {
-            TextField("Filter by date, agent, profile, decision, host, method, error code, or status code", text: $model.receiptFilter)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Receipt filters")
-        }
-        .padding()
     }
 
     @ViewBuilder
     private func compactLayout(showDetail: Bool) -> some View {
         VStack(spacing: 0) {
-            if profileID == nil {
-                filterBar
-            }
             receiptList
                 .frame(minHeight: 180)
             if showDetail, let selectedReceipt {
@@ -64,9 +76,6 @@ struct ReceiptsView: View {
     private var splitLayout: some View {
         HSplitView {
             VStack(spacing: 0) {
-                if profileID == nil {
-                    filterBar
-                }
                 receiptList
             }
             .frame(minWidth: 300, idealWidth: 380, maxWidth: 520)
@@ -84,21 +93,28 @@ struct ReceiptsView: View {
 
 struct ReceiptRow: View {
     let receipt: Receipt
+    let isSelected: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
                 DecisionBadge(decision: receipt.decision)
                 Text(receipt.secretDisplayNameSnapshot ?? receipt.source.rawValue)
                     .font(.headline)
-                Spacer()
+                    .lineLimit(1)
+                Spacer(minLength: Theme.Spacing.sm)
                 Text(dateTime(receipt.occurredAt))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            HStack(spacing: 12) {
+
+            HStack(spacing: Theme.Spacing.sm) {
                 Text(receipt.method?.rawValue ?? "—")
+                Text("•")
                 Text(receipt.baseHost ?? "local")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text("•")
                 Text(statusText(receipt))
             }
             .font(.caption)
@@ -107,10 +123,13 @@ struct ReceiptRow: View {
             Text(requesterText(receipt))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
-        .padding(.vertical, 4)
+        .premiumListRow(isSelected: isSelected)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Receipt, decision \(receipt.decision.rawValue), \(statusText(receipt)), secret exposed \(receipt.secretExposed ? "Yes" : "No")")
+        .accessibilityLabel(
+            "Receipt, decision \(receipt.decision.rawValue), \(statusText(receipt)), secret exposed \(receipt.secretExposed ? "Yes" : "No")"
+        )
     }
 }
 
@@ -124,53 +143,136 @@ struct ReceiptDetailView: View {
     }
 
     var body: some View {
-        Form {
-            Section("Decision") {
-                LabeledContent("Decision") { DecisionBadge(decision: receipt.decision) }
-                LabeledContent("Source", value: receipt.source.rawValue)
-                LabeledContent("Status or error", value: statusText(receipt))
-                LabeledContent("Secret exposed", value: "No")
-                LabeledContent("Requested at", value: dateTime(receipt.requestedAt ?? receipt.occurredAt))
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+                PremiumSection("Decision") {
+                    VStack(spacing: 0) {
+                        PremiumFieldRow("Decision") { DecisionBadge(decision: receipt.decision) }
+                        detailDivider
+                        PremiumFieldRow("Source") { Text(receipt.source.rawValue) }
+                        detailDivider
+                        PremiumFieldRow("Status or error") { Text(statusText(receipt)) }
+                        detailDivider
+                        PremiumFieldRow("Secret exposed") {
+                            Text(receipt.secretExposed ? "Yes" : "No")
+                                .foregroundStyle(
+                                    receipt.secretExposed ? Theme.statusDanger : .secondary
+                                )
+                                .fontWeight(receipt.secretExposed ? .bold : .regular)
+                        }
+                        detailDivider
+                        PremiumFieldRow("Requested at") {
+                            Text(dateTime(receipt.requestedAt ?? receipt.occurredAt))
+                        }
+                    }
+                }
 
-            Section("Requester") {
-                LabeledContent("Agent", value: receipt.agentDisplayNameSnapshot ?? "—")
-                LabeledContent("Executable", value: receipt.agentExecutablePathSnapshot ?? "—")
-                LabeledContent("Agent fingerprint", value: receipt.agentFingerprintHashSnapshot.map { String($0.prefix(16)) } ?? "—")
-                LabeledContent("Harness", value: receipt.harnessName ?? "—")
-                LabeledContent("Session", value: receipt.harnessSessionID ?? "—")
-            }
+                PremiumSection("Requester") {
+                    VStack(spacing: 0) {
+                        PremiumFieldRow("Agent") { Text(receipt.agentDisplayNameSnapshot ?? "—") }
+                        detailDivider
+                        PremiumFieldRow("Executable") {
+                            CopyValueView(
+                                value: receipt.agentExecutablePathSnapshot ?? "—",
+                                copyLabel: "Executable"
+                            )
+                        }
+                        detailDivider
+                        PremiumFieldRow("Agent fingerprint") {
+                            CopyValueView(
+                                value: receipt.agentFingerprintHashSnapshot.map {
+                                    String($0.prefix(16))
+                                } ?? "—",
+                                copyLabel: "Agent fingerprint"
+                            )
+                        }
+                        detailDivider
+                        PremiumFieldRow("Harness") { Text(receipt.harnessName ?? "—") }
+                        detailDivider
+                        PremiumFieldRow("Session") { Text(receipt.harnessSessionID ?? "—") }
+                    }
+                }
 
-            Section("Request summary") {
-                LabeledContent("Profile", value: receipt.secretDisplayNameSnapshot ?? "—")
-                LabeledContent("Method", value: receipt.method?.rawValue ?? "—")
-                LabeledContent("Host", value: receipt.baseHost ?? "—")
-                LabeledContent("Exact path", value: receipt.exactPath ?? "—")
-                LabeledContent("Purpose", value: receipt.purpose ?? "—")
-                LabeledContent("Request body bytes", value: "\(receipt.requestBodyBytes)")
-                LabeledContent("Request body SHA-256", value: receipt.requestBodySHA256.map { String($0.prefix(12)) } ?? "none")
-            }
+                PremiumSection("Request summary") {
+                    VStack(spacing: 0) {
+                        PremiumFieldRow("Profile") {
+                            Text(receipt.secretDisplayNameSnapshot ?? "—")
+                        }
+                        detailDivider
+                        PremiumFieldRow("Method") { Text(receipt.method?.rawValue ?? "—") }
+                        detailDivider
+                        PremiumFieldRow("Host") { Text(receipt.baseHost ?? "—") }
+                        detailDivider
+                        PremiumFieldRow("Exact path") {
+                            CopyValueView(value: receipt.exactPath ?? "—", copyLabel: "Exact path")
+                        }
+                        detailDivider
+                        PremiumFieldRow("Purpose") { Text(receipt.purpose ?? "—") }
+                        detailDivider
+                        PremiumFieldRow("Request body bytes") {
+                            Text("\(receipt.requestBodyBytes)")
+                        }
+                        detailDivider
+                        PremiumFieldRow("Request body SHA-256") {
+                            CopyValueView(
+                                value: receipt.requestBodySHA256.map { String($0.prefix(12)) }
+                                    ?? "none",
+                                copyLabel: "Request body SHA-256"
+                            )
+                        }
+                    }
+                }
 
-            Section("Result") {
-                LabeledContent("Response body bytes", value: "\(receipt.responseBodyBytes)")
-                LabeledContent("Redaction status", value: receipt.redactionStatus.rawValue)
-                LabeledContent("Redaction applied count", value: "\(receipt.redactionReplacements)")
-                LabeledContent("In-flight block reason", value: receipt.inFlightBlockReason ?? "—")
-                LabeledContent("Final host", value: receipt.finalHost ?? "—")
-            }
+                PremiumSection("Result") {
+                    VStack(spacing: 0) {
+                        PremiumFieldRow("Response body bytes") {
+                            Text("\(receipt.responseBodyBytes)")
+                        }
+                        detailDivider
+                        PremiumFieldRow("Redaction status") {
+                            Text(receipt.redactionStatus.rawValue)
+                        }
+                        detailDivider
+                        PremiumFieldRow("Redaction applied count") {
+                            Text("\(receipt.redactionReplacements)")
+                        }
+                        detailDivider
+                        PremiumFieldRow("In-flight block reason") {
+                            Text(receipt.inFlightBlockReason ?? "—")
+                        }
+                        detailDivider
+                        PremiumFieldRow("Final host") {
+                            CopyValueView(value: receipt.finalHost ?? "—", copyLabel: "Final host")
+                        }
+                    }
+                }
 
-            Section("Linked rule") {
-                if let linkedRule {
-                    Text("\(linkedRule.method.rawValue) \(linkedRule.baseHost)\(linkedRule.exactPath)")
-                    Button("Revoke linked rule") { model.revokeRule(linkedRule) }
-                        .accessibilityLabel("Revoke linked rule")
-                } else {
-                    Text("No linked rule")
-                        .foregroundStyle(.secondary)
+                PremiumSection("Linked rule") {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                        if let linkedRule {
+                            Text(
+                                "\(linkedRule.method.rawValue) \(linkedRule.baseHost)\(linkedRule.exactPath)"
+                            )
+                            Button("Revoke linked rule") { model.revokeRule(linkedRule) }
+                                .accessibilityLabel("Revoke linked rule")
+                        } else {
+                            Text("No linked rule")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .padding(Theme.Spacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .formStyle(.grouped)
+        .background(Theme.paneBackground)
         .accessibilityLabel("Receipt detail drawer")
+    }
+
+    private var detailDivider: some View {
+        Divider()
+            .overlay(Theme.hairline)
+            .padding(.vertical, Theme.Spacing.sm)
     }
 }

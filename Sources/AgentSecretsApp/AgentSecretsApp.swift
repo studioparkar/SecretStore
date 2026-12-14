@@ -1,6 +1,6 @@
 import AppKit
-import TipKit
 import SwiftUI
+import TipKit
 
 @main
 struct AgentSecretsApp: App {
@@ -9,11 +9,17 @@ struct AgentSecretsApp: App {
     }
 
     @StateObject private var model = AppModel()
+    #if !APP_STORE
+        @StateObject private var iconStore = EndpointIconStore()
+    #endif
 
     var body: some Scene {
         WindowGroup("SecretStore") {
             RootView()
                 .environmentObject(model)
+                #if !APP_STORE
+                    .environmentObject(iconStore)
+                #endif
                 .task { await model.launch() }
                 .frame(minWidth: 1120, minHeight: 720)
         }
@@ -24,19 +30,29 @@ struct AgentSecretsApp: App {
                     .keyboardShortcut("q", modifiers: .command)
             }
 
-            CommandMenu("Vault") {
+            CommandMenu("Navigate") {
                 Button("Open Vault") { model.openVault() }
                     .keyboardShortcut("1", modifiers: [.command])
                     .accessibilityLabel("Open vault")
 
                 Button("Open Secure Files") { model.openSecureFiles() }
-                    .keyboardShortcut("3", modifiers: [.command])
+                    .keyboardShortcut("2", modifiers: [.command])
                     .accessibilityLabel("Open secure files")
 
                 Button("Open Receipts") { model.openReceipts() }
-                    .keyboardShortcut("2", modifiers: [.command])
+                    .keyboardShortcut("3", modifiers: [.command])
                     .accessibilityLabel("Open receipts")
 
+                Button("Open Agents") { model.openAgents() }
+                    .keyboardShortcut("4", modifiers: [.command])
+                    .accessibilityLabel("Open agents")
+
+                Button("Open Settings") { model.openSettings() }
+                    .keyboardShortcut("5", modifiers: [.command])
+                    .accessibilityLabel("Open settings")
+                #if APP_STORE
+                    copyBundledCLIPathButton
+                #endif
                 Divider()
 
                 if model.isPaused {
@@ -51,20 +67,44 @@ struct AgentSecretsApp: App {
             }
         }
 
-        MenuBarExtra("SecretStore", systemImage: model.isPaused ? "pause.circle.fill" : "lock.shield") {
+        MenuBarExtra(
+            "SecretStore", systemImage: model.isPaused ? "pause.circle.fill" : "lock.shield"
+        ) {
             Button("Open Vault") { model.openVault() }
+                .accessibilityLabel("Open vault")
+            Button("Open Secure Files") { model.openSecureFiles() }
+                .accessibilityLabel("Open secure files")
             Button("Open Receipts") { model.openReceipts() }
+                .accessibilityLabel("Open receipts")
+            Button("Open Agents") { model.openAgents() }
+                .accessibilityLabel("Open agents")
+            Button("Open Settings") { model.openSettings() }
+                .accessibilityLabel("Open settings")
+            #if APP_STORE
+                copyBundledCLIPathButton
+            #endif
             Divider()
             if model.isPaused {
                 Button("Resume Agent Access") { resumeAllAccess() }
+                    .accessibilityLabel("Resume all agent access")
             } else {
                 Button("Pause All Agent Access") { pauseAllAccess() }
+                    .accessibilityLabel("Pause all agent access")
             }
             Divider()
-            Button("Open Secure Files") { model.openSecureFiles() }
             Button("Quit") { NSApplication.shared.terminate(nil) }
+                .accessibilityLabel("Quit SecretStore")
         }
     }
+
+    #if APP_STORE
+        private var copyBundledCLIPathButton: some View {
+            Button("Copy Bundled CLI Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(AppModel.bundledCLIURL.path, forType: .string)
+            }
+        }
+    #endif
 
     private func pauseAllAccess() {
         AgentSecretsTips.invalidatePauseAccess()
@@ -79,16 +119,16 @@ struct AgentSecretsApp: App {
 @MainActor
 private func configureTips() {
     #if DEBUG
-    if ProcessInfo.processInfo.arguments.contains("--show-all-tips") {
-        Tips.showAllTipsForTesting()
-    }
-    if ProcessInfo.processInfo.arguments.contains("--hide-all-tips") {
-        Tips.hideAllTipsForTesting()
-    }
+        if ProcessInfo.processInfo.arguments.contains("--show-all-tips") {
+            Tips.showAllTipsForTesting()
+        }
+        if ProcessInfo.processInfo.arguments.contains("--hide-all-tips") {
+            Tips.hideAllTipsForTesting()
+        }
     #endif
 
     try? Tips.configure([
         .datastoreLocation(.applicationDefault),
-        .displayFrequency(.daily)
+        .displayFrequency(.daily),
     ])
 }

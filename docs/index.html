@@ -32,6 +32,7 @@
           <a href="secure-files.html">Secure file vault</a>
           <a href="security-model.html">Security model</a>
           <a href="troubleshooting.html">Troubleshooting</a>
+          <a href="privacy-policy.html">Privacy policy</a>
         </nav>
       </div>
       <div class="sidebar-section">
@@ -64,7 +65,7 @@
           <div class="grid two">
             <div class="card">
               <h3>Protects secrets</h3>
-              <p>API tokens and sensitive file material stay local. The CLI never reveals them, and agents never receive them as plain text.</p>
+              <p>SecretStore keeps tokens in Keychain and uses them to authenticate requests to your chosen service. Agents receive filtered results instead of credentials.</p>
             </div>
             <div class="card">
               <h3>Brokers attempts</h3>
@@ -87,7 +88,7 @@
             <h3>Brokered attempts</h3>
             <p>A brokered attempt is one agent-initiated secret-backed action, either a profile HTTPS call or a secure-file operation. User tests, diagnostics exports, and app maintenance actions are not brokered attempts.</p>
             <h3>Profiles</h3>
-            <p>Profiles store classic API tokens in Keychain and define the base host, authentication style, and current token version.</p>
+            <p>Profiles store classic API tokens in Keychain and define the base host, authentication style, and current token version. For custom services, SecretStore can suggest public API hosts from a deterministic local catalog or a typed website, but the saved profile host is still user-confirmed.</p>
             <h3>Secure files</h3>
             <p>Secure files store imported secret material such as App Store Connect <code>.p8</code> keys. Files are encrypted on disk with per-file keys in Keychain.</p>
             <h3>Exact rules</h3>
@@ -175,7 +176,7 @@
           </div>
         </section>
 
-        <p class="footer">SecretStore is local-first: no cloud sync, no secret export path, no browser extension, and no background service outside the app and its managed CLI.</p>
+        <p class="footer">SecretStore has no cloud sync, secret export command or browser extension. The Mac App Store edition includes the signed CLI inside the app.</p>
       </div>
     </main>
   </div>

@@ -5,6 +5,23 @@ public enum SecretCustodyError: Error, Sendable, Equatable {
     case emptyDisplayName
 }
 
+extension SecretProfile {
+    public func hasSameAuthentication(as other: SecretProfile) -> Bool {
+        tokenVersion == other.tokenVersion && serviceType == other.serviceType
+            && baseURL == other.baseURL && baseHost == other.baseHost
+            && authType == other.authType && authHeaderName == other.authHeaderName
+    }
+}
+
+extension SecureFileRecord {
+    public func hasSameAuthentication(as other: SecureFileRecord) -> Bool {
+        version == other.version && materialType == other.materialType
+            && encryptedBlobPath == other.encryptedBlobPath && byteCount == other.byteCount
+            && sha256 == other.sha256 && publicFingerprint == other.publicFingerprint
+            && metadata == other.metadata
+    }
+}
+
 public struct SecureFileStoredMaterialSnapshot: Sendable, Equatable {
     public var ciphertext: Data
     public var keyData: Data
@@ -20,7 +37,7 @@ public protocol SecretProfileCustodyMetadata: Sendable {
     func saveSecretProfile(_ profile: SecretProfile) async throws
     func revokeSecretProfileRules(secretID: String, reason: String, at date: Date) async throws
     func storedAccessRule(id: String) async throws -> AccessRule?
-    func agentAccessRules(agentID: String, includeRevoked: Bool) async throws -> [AccessRule]
+    func revokeRulesForAgent(agentID: String, reason: String, at date: Date) async throws
     func revokeStoredAccessRule(id: String, reason: String, at date: Date) async throws
 }
 
@@ -41,8 +58,11 @@ public protocol SecureFileStoredMaterialManaging: Sendable {
     func validatedSourcePlaintext(from sourceURL: URL) async throws -> Data
     func createMaterial(fileID: String, encryptedBlobPath: String, plaintext: Data) async throws
     func updateMaterial(fileID: String, encryptedBlobPath: String, plaintext: Data) async throws
-    func snapshotMaterial(fileID: String, encryptedBlobPath: String) async throws -> SecureFileStoredMaterialSnapshot
-    func restoreMaterial(fileID: String, encryptedBlobPath: String, snapshot: SecureFileStoredMaterialSnapshot) async throws
+    func snapshotMaterial(fileID: String, encryptedBlobPath: String) async throws
+        -> SecureFileStoredMaterialSnapshot
+    func restoreMaterial(
+        fileID: String, encryptedBlobPath: String, snapshot: SecureFileStoredMaterialSnapshot)
+        async throws
     func removeMaterial(fileID: String, encryptedBlobPath: String) async throws
     func loadStoredMaterial(fileID: String, encryptedBlobPath: String) async throws -> Data
 }
@@ -68,79 +88,161 @@ public struct SecretCustodyMutations: Sendable {
         self.secureFileMaterials = secureFileMaterials
     }
 
+    private static func normalizedSecret(_ data: Data) throws -> Data {
+        guard let value = String(data: data, encoding: .utf8) else {
+            throw SecretCustodyError.invalidSecretData
+        }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.unicodeScalars.count >= 16 else { throw SecretCustodyError.invalidSecretData }
+        return trimmed.utf8.count == data.count ? data : Data(trimmed.utf8)
+    }
+
     public func createSecretProfile(_ profile: SecretProfile, secret: Data) async throws {
+        let secret = try Self.normalizedSecret(secret)
+        let release = try InFlightRegistry.shared.beginMutation(
+            .tokenRotated, profileID: profile.id)
+        defer { release() }
+        guard try await profileMetadata.loadSecretProfile(id: profile.id) == nil else {
+            throw AgentSecretsErrorCode.invalidRequest
+        }
+        try await profileSecrets.saveProfileSecret(secret, profileID: profile.id)
         do {
-            try await profileSecrets.saveProfileSecret(secret, profileID: profile.id)
             try await profileMetadata.saveSecretProfile(profile)
         } catch {
-            try? await profileSecrets.deleteProfileSecret(profileID: profile.id)
+            try await profileSecrets.deleteProfileSecret(profileID: profile.id)
             throw error
         }
     }
 
-    public func rotateSecretProfileToken(profileID: String, newSecret: Data, now: Date = Date()) async throws -> SecretProfile {
-        let previousSecret = try await profileSecrets.loadProfileSecret(profileID: profileID)
-        guard let previousProfile = try await profileMetadata.loadSecretProfile(id: profileID), previousProfile.status != .deleted else {
+    public func rotateSecretProfileToken(profileID: String, newSecret: Data, now: Date = Date())
+        async throws -> SecretProfile
+    {
+        try await updateProfile(profileID: profileID, edits: nil, newSecret: newSecret, now: now)
+    }
+
+    public func editSecretProfile(_ edits: SecretProfile, newSecret: Data?, now: Date = Date())
+        async throws -> SecretProfile
+    {
+        try await updateProfile(profileID: edits.id, edits: edits, newSecret: newSecret, now: now)
+    }
+
+    private func updateProfile(
+        profileID: String, edits: SecretProfile?, newSecret: Data?, now: Date
+    ) async throws -> SecretProfile {
+        let secret = try newSecret.map(Self.normalizedSecret)
+        let release = try InFlightRegistry.shared.beginMutation(.tokenRotated, profileID: profileID)
+        defer { release() }
+        guard let previousProfile = try await profileMetadata.loadSecretProfile(id: profileID),
+            previousProfile.status != .deleted
+        else {
             throw MetadataStoreError.notFound
         }
 
-        var rotatedProfile = previousProfile
-        rotatedProfile.tokenVersion += 1
-        rotatedProfile.updatedAt = now
-        rotatedProfile.lastRotatedAt = now
-        rotatedProfile.rotationSnoozedUntil = nil
+        var updated = previousProfile
+        if let edits {
+            guard edits.tokenVersion == previousProfile.tokenVersion else {
+                throw AgentSecretsErrorCode.invalidRequest
+            }
+            updated.displayName = edits.displayName
+            updated.serviceType = edits.serviceType
+            updated.baseURL = edits.baseURL
+            updated.baseHost = edits.baseHost
+            updated.authType = edits.authType
+            updated.authHeaderName = edits.authHeaderName
+        }
+        updated.updatedAt = now
+        guard let secret else {
+            if !updated.hasSameAuthentication(as: previousProfile) {
+                updated.tokenVersion += 1
+                try await profileMetadata.revokeSecretProfileRules(
+                    secretID: profileID, reason: "user_revoked", at: now)
+                try await receiptAudit.recordProfileRulesRevoked(
+                    profile: previousProfile, linkedRuleID: nil, requestedAt: now)
+            }
+            try await profileMetadata.saveSecretProfile(updated)
+            return updated
+        }
+
+        let previousSecret = try await profileSecrets.loadProfileSecret(profileID: profileID)
+        updated.tokenVersion += 1
+        updated.lastRotatedAt = now
+        updated.rotationSnoozedUntil = nil
+
+        // If material restoration itself fails, never publish an active mismatched pair.
+        var pending = updated
+        pending.status = .disabled
+        try await profileMetadata.saveSecretProfile(pending)
+        var published = false
 
         do {
-            try await profileMetadata.saveSecretProfile(rotatedProfile)
-            try await profileSecrets.updateProfileSecret(newSecret, profileID: profileID)
-            try await profileMetadata.revokeSecretProfileRules(secretID: profileID, reason: "token_rotated", at: now)
-            try await receiptAudit.recordProfileTokenRotated(profile: rotatedProfile, requestedAt: now)
-            return rotatedProfile
+            try await profileSecrets.updateProfileSecret(secret, profileID: profileID)
+            try await profileMetadata.revokeSecretProfileRules(
+                secretID: profileID, reason: "token_rotated", at: now)
+            if updated.status == .active {
+                try await profileMetadata.saveSecretProfile(updated)
+                published = true
+            }
+            try await receiptAudit.recordProfileTokenRotated(profile: updated, requestedAt: now)
+            return updated
         } catch {
-            try? await profileMetadata.saveSecretProfile(previousProfile)
-            try? await profileSecrets.updateProfileSecret(previousSecret, profileID: profileID)
+            if published { try await profileMetadata.saveSecretProfile(pending) }
+            try await profileSecrets.updateProfileSecret(previousSecret, profileID: profileID)
+            try await profileMetadata.saveSecretProfile(previousProfile)
             throw error
         }
     }
 
     public func deleteSecretProfile(profileID: String, now: Date = Date()) async throws {
-        let previousSecret = try await profileSecrets.loadProfileSecret(profileID: profileID)
-        guard var profile = try await profileMetadata.loadSecretProfile(id: profileID) else {
+        let release = try InFlightRegistry.shared.beginMutation(
+            .profileDeleted, profileID: profileID)
+        defer { release() }
+        guard var profile = try await profileMetadata.loadSecretProfile(id: profileID),
+            profile.status != .deleted
+        else {
             throw MetadataStoreError.notFound
         }
+        let previousSecret = try await profileSecrets.loadProfileSecret(profileID: profileID)
         let previousProfile = profile
         profile.status = .deleted
         profile.updatedAt = now
 
+        try await profileMetadata.saveSecretProfile(profile)
         do {
             try await profileSecrets.deleteProfileSecret(profileID: profileID)
-            try await profileMetadata.saveSecretProfile(profile)
-            try await profileMetadata.revokeSecretProfileRules(secretID: profileID, reason: "profile_deleted", at: now)
+            try await profileMetadata.revokeSecretProfileRules(
+                secretID: profileID, reason: "profile_deleted", at: now)
             try await receiptAudit.recordProfileDeleted(profile: profile, requestedAt: now)
         } catch {
-            try? await profileSecrets.saveProfileSecret(previousSecret, profileID: profileID)
-            try? await profileMetadata.saveSecretProfile(previousProfile)
+            try await profileSecrets.saveProfileSecret(previousSecret, profileID: profileID)
+            try await profileMetadata.saveSecretProfile(previousProfile)
             throw error
         }
     }
 
-    public func revokeRulesForSecretProfile(_ profile: SecretProfile, reason: String = "user_revoked", now: Date = Date()) async throws {
-        try await profileMetadata.revokeSecretProfileRules(secretID: profile.id, reason: reason, at: now)
-        try await receiptAudit.recordProfileRulesRevoked(profile: profile, linkedRuleID: nil, requestedAt: now)
+    public func revokeRulesForSecretProfile(
+        _ profile: SecretProfile, reason: String = "user_revoked", now: Date = Date()
+    ) async throws {
+        try await profileMetadata.revokeSecretProfileRules(
+            secretID: profile.id, reason: reason, at: now)
+        try await receiptAudit.recordProfileRulesRevoked(
+            profile: profile, linkedRuleID: nil, requestedAt: now)
     }
 
-    public func revokeAccessRule(_ rule: AccessRule, reason: String = "user_revoked", now: Date = Date()) async throws -> SecretProfile? {
+    public func revokeAccessRule(
+        _ rule: AccessRule, reason: String = "user_revoked", now: Date = Date()
+    ) async throws -> SecretProfile? {
         let profile = try await profileMetadata.loadSecretProfile(id: rule.secretID)
         try await profileMetadata.revokeStoredAccessRule(id: rule.id, reason: reason, at: now)
-        try await receiptAudit.recordProfileRulesRevoked(profile: profile, fallbackSecretID: rule.secretID, linkedRuleID: rule.id, requestedAt: now)
+        try await receiptAudit.recordProfileRulesRevoked(
+            profile: profile, fallbackSecretID: rule.secretID, linkedRuleID: rule.id,
+            requestedAt: now)
         return profile
     }
 
-    public func revokeRulesForAgent(_ agent: AgentProfile, reason: String = "agent_revoked", now: Date = Date()) async throws {
-        let activeRules = try await profileMetadata.agentAccessRules(agentID: agent.id, includeRevoked: false)
-        for rule in activeRules {
-            try await profileMetadata.revokeStoredAccessRule(id: rule.id, reason: reason, at: now)
-        }
+    public func revokeRulesForAgent(
+        _ agent: AgentProfile, reason: String = "agent_revoked", now: Date = Date()
+    ) async throws {
+        try await profileMetadata.revokeRulesForAgent(agentID: agent.id, reason: reason, at: now)
         try await receiptAudit.recordAgentRulesRevoked(agent: agent, requestedAt: now)
     }
 
@@ -178,7 +280,8 @@ public struct SecretCustodyMutations: Sendable {
             throw AgentSecretsErrorCode.requestTooLarge
         }
         try RotationReminderPolicy.validateIntervalDays(rotationIntervalDays)
-        let inspected = try SecretMaterialInspector.inspect(data: plaintext, materialType: materialType, metadata: fileMetadata)
+        let inspected = try SecretMaterialInspector.inspect(
+            data: plaintext, materialType: materialType, metadata: fileMetadata)
 
         let fileID = IDGenerator.make("sfl")
         let relativePath = "\(fileID).sealed"
@@ -201,34 +304,59 @@ public struct SecretCustodyMutations: Sendable {
             rotationSnoozedUntil: nil
         )
 
+        let release = try InFlightRegistry.shared.beginMutation(.fileReplaced, fileID: fileID)
+        defer { release() }
+        try await materials.createMaterial(
+            fileID: fileID, encryptedBlobPath: relativePath, plaintext: plaintext)
+        var saved = false
         do {
-            try await materials.createMaterial(fileID: fileID, encryptedBlobPath: relativePath, plaintext: plaintext)
             try await metadata.saveSecureFile(record)
-            try await receiptAudit.recordSecureFileMutation(source: .secureFileImport, file: record, purpose: "Imported secure file", requestedAt: now)
+            saved = true
+            try await receiptAudit.recordSecureFileMutation(
+                source: .secureFileImport, file: record, purpose: "Imported secure file",
+                requestedAt: now)
             return record
         } catch {
-            try? await materials.removeMaterial(fileID: fileID, encryptedBlobPath: relativePath)
+            if saved {
+                var deleted = record
+                deleted.status = .deleted
+                try await metadata.saveSecureFile(deleted)
+            }
+            try await materials.removeMaterial(fileID: fileID, encryptedBlobPath: relativePath)
             throw error
         }
     }
 
-    public func replaceSecureFile(_ file: SecureFileRecord, from sourceURL: URL, metadata fileMetadata: [String: String], now: Date = Date()) async throws -> SecureFileRecord {
+    public func replaceSecureFile(
+        _ file: SecureFileRecord, from sourceURL: URL, metadata fileMetadata: [String: String],
+        now: Date = Date()
+    ) async throws -> SecureFileRecord {
         let (_, materials) = try requireSecureFileDependencies()
         let plaintext = try await materials.validatedSourcePlaintext(from: sourceURL)
-        return try await replaceSecureFile(file, plaintext: plaintext, metadata: fileMetadata, now: now)
+        return try await replaceSecureFile(
+            file, plaintext: plaintext, metadata: fileMetadata, now: now)
     }
 
-    public func replaceSecureFile(_ file: SecureFileRecord, plaintext: Data, metadata fileMetadata: [String: String], now: Date = Date()) async throws -> SecureFileRecord {
+    public func replaceSecureFile(
+        _ file: SecureFileRecord, plaintext: Data, metadata fileMetadata: [String: String],
+        now: Date = Date()
+    ) async throws -> SecureFileRecord {
         let (metadata, materials) = try requireSecureFileDependencies()
-        guard var existing = try await metadata.loadSecureFile(id: file.id), existing.status != .deleted else {
-            throw AgentSecretsErrorCode.unknownSecureFile
-        }
-        let previousRecord = existing
-        let previousSnapshot = try await materials.snapshotMaterial(fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath)
         guard plaintext.count <= AgentSecretsConstants.requestBodyLimit else {
             throw AgentSecretsErrorCode.requestTooLarge
         }
-        let inspected = try SecretMaterialInspector.inspect(data: plaintext, materialType: existing.materialType, metadata: fileMetadata)
+        let release = try InFlightRegistry.shared.beginMutation(.fileReplaced, fileID: file.id)
+        defer { release() }
+        guard var existing = try await metadata.loadSecureFile(id: file.id),
+            existing.status != .deleted
+        else {
+            throw AgentSecretsErrorCode.unknownSecureFile
+        }
+        let previousRecord = existing
+        let inspected = try SecretMaterialInspector.inspect(
+            data: plaintext, materialType: existing.materialType, metadata: fileMetadata)
+        let previousSnapshot = try await materials.snapshotMaterial(
+            fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath)
 
         existing.byteCount = inspected.byteCount
         existing.sha256 = inspected.sha256
@@ -239,62 +367,99 @@ public struct SecretCustodyMutations: Sendable {
         existing.lastRotatedAt = now
         existing.rotationSnoozedUntil = nil
 
+        var pending = existing
+        pending.status = .disabled
+        try await metadata.saveSecureFile(pending)
+        var published = false
         do {
-            try await materials.updateMaterial(fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath, plaintext: plaintext)
-            try await metadata.saveSecureFile(existing)
-            try await metadata.revokeSecureFileRules(secretFileID: existing.id, reason: "secure_file_replaced", at: now)
-            try await receiptAudit.recordSecureFileMutation(source: .secureFileReplace, file: existing, purpose: "Replaced secure file material", requestedAt: now)
+            try await materials.updateMaterial(
+                fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath,
+                plaintext: plaintext)
+            try await metadata.revokeSecureFileRules(
+                secretFileID: existing.id, reason: "secure_file_replaced", at: now)
+            if existing.status == .active {
+                try await metadata.saveSecureFile(existing)
+                published = true
+            }
+            try await receiptAudit.recordSecureFileMutation(
+                source: .secureFileReplace, file: existing,
+                purpose: "Replaced secure file material", requestedAt: now)
             return existing
         } catch {
-            try? await materials.restoreMaterial(fileID: previousRecord.id, encryptedBlobPath: previousRecord.encryptedBlobPath, snapshot: previousSnapshot)
-            try? await metadata.saveSecureFile(previousRecord)
+            if published { try await metadata.saveSecureFile(pending) }
+            try await materials.restoreMaterial(
+                fileID: previousRecord.id, encryptedBlobPath: previousRecord.encryptedBlobPath,
+                snapshot: previousSnapshot)
+            try await metadata.saveSecureFile(previousRecord)
             throw error
         }
     }
 
-    public func updateSecureFileMetadata(fileID: String, displayName: String, metadata fileMetadata: [String: String], now: Date = Date()) async throws -> SecureFileRecord {
+    public func updateSecureFileMetadata(
+        fileID: String, displayName: String, metadata fileMetadata: [String: String],
+        now: Date = Date()
+    ) async throws -> SecureFileRecord {
         let (metadata, materials) = try requireSecureFileDependencies()
         let trimmedName = try normalizedDisplayName(displayName)
-        guard var existing = try await metadata.loadSecureFile(id: fileID), existing.status != .deleted else {
+        let release = try InFlightRegistry.shared.beginMutation(.fileReplaced, fileID: fileID)
+        defer { release() }
+        guard var existing = try await metadata.loadSecureFile(id: fileID),
+            existing.status != .deleted
+        else {
             throw AgentSecretsErrorCode.unknownSecureFile
         }
 
-        let plaintext = try await materials.loadStoredMaterial(fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath)
-        let inspected = try SecretMaterialInspector.inspect(data: plaintext, materialType: existing.materialType, metadata: fileMetadata)
-
+        let plaintext = try await materials.loadStoredMaterial(
+            fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath)
+        let inspected = try SecretMaterialInspector.inspect(
+            data: plaintext, materialType: existing.materialType, metadata: fileMetadata)
+        guard inspected.sha256 == existing.sha256 else {
+            throw AgentSecretsErrorCode.invalidSecretMaterial
+        }
+        let previousRecord = existing
         existing.displayName = trimmedName
         existing.byteCount = inspected.byteCount
-        existing.sha256 = inspected.sha256
         existing.publicFingerprint = inspected.publicFingerprint
         existing.metadata = inspected.metadata
+        if !existing.hasSameAuthentication(as: previousRecord) {
+            existing.version += 1
+            try await metadata.revokeSecureFileRules(
+                secretFileID: fileID, reason: "secure_file_metadata_changed", at: now)
+        }
         existing.updatedAt = now
 
         try await metadata.saveSecureFile(existing)
         return existing
     }
 
-    public func deleteSecureFile(_ file: SecureFileRecord, purpose: String = "Deleted secure file", now: Date = Date()) async throws {
+    public func deleteSecureFile(
+        _ file: SecureFileRecord, purpose: String = "Deleted secure file", now: Date = Date()
+    ) async throws {
         let (metadata, materials) = try requireSecureFileDependencies()
-        guard var existing = try await metadata.loadSecureFile(id: file.id), existing.status != .deleted else {
+        let release = try InFlightRegistry.shared.beginMutation(.secureFileDeleted, fileID: file.id)
+        defer { release() }
+        guard var existing = try await metadata.loadSecureFile(id: file.id),
+            existing.status != .deleted
+        else {
             throw AgentSecretsErrorCode.unknownSecureFile
         }
         let previousRecord = existing
-        let previousSnapshot = try? await materials.snapshotMaterial(fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath)
         existing.status = .deleted
         existing.updatedAt = now
 
+        try await metadata.saveSecureFile(existing)
         do {
-            try await metadata.saveSecureFile(existing)
-            try await metadata.revokeSecureFileRules(secretFileID: existing.id, reason: "secure_file_deleted", at: now)
-            try? await materials.removeMaterial(fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath)
-            try await receiptAudit.recordSecureFileMutation(source: .secureFileDelete, file: existing, purpose: purpose, requestedAt: now)
+            try await metadata.revokeSecureFileRules(
+                secretFileID: existing.id, reason: "secure_file_deleted", at: now)
+            try await receiptAudit.recordSecureFileMutation(
+                source: .secureFileDelete, file: existing, purpose: purpose, requestedAt: now)
         } catch {
-            try? await metadata.saveSecureFile(previousRecord)
-            if let previousSnapshot {
-                try? await materials.restoreMaterial(fileID: previousRecord.id, encryptedBlobPath: previousRecord.encryptedBlobPath, snapshot: previousSnapshot)
-            }
+            try await metadata.saveSecureFile(previousRecord)
             throw error
         }
+        // Only discard the material after the tombstone, revocation and receipt are durable.
+        try? await materials.removeMaterial(
+            fileID: existing.id, encryptedBlobPath: existing.encryptedBlobPath)
     }
 
     private func normalizedDisplayName(_ displayName: String) throws -> String {
@@ -305,7 +470,9 @@ public struct SecretCustodyMutations: Sendable {
         return trimmedName
     }
 
-    private func requireSecureFileDependencies() throws -> (any SecureFileCustodyMetadata, any SecureFileStoredMaterialManaging) {
+    private func requireSecureFileDependencies() throws -> (
+        any SecureFileCustodyMetadata, any SecureFileStoredMaterialManaging
+    ) {
         guard let secureFileMetadata, let secureFileMaterials else {
             throw AgentSecretsErrorCode.internalError
         }
@@ -322,16 +489,14 @@ extension MetadataStore: SecretProfileCustodyMetadata {
         try upsertSecretProfile(profile)
     }
 
-    public func revokeSecretProfileRules(secretID: String, reason: String, at date: Date) async throws {
+    public func revokeSecretProfileRules(secretID: String, reason: String, at date: Date)
+        async throws
+    {
         try revokeRulesForSecret(secretID: secretID, reason: reason, at: date)
     }
 
     public func storedAccessRule(id: String) async throws -> AccessRule? {
         try accessRule(id: id)
-    }
-
-    public func agentAccessRules(agentID: String, includeRevoked: Bool) async throws -> [AccessRule] {
-        try listAccessRules(agentID: agentID, includeRevoked: includeRevoked)
     }
 
     public func revokeStoredAccessRule(id: String, reason: String, at date: Date) async throws {
@@ -348,7 +513,9 @@ extension MetadataStore: SecureFileCustodyMetadata {
         try upsertSecureFile(file)
     }
 
-    public func revokeSecureFileRules(secretFileID: String, reason: String, at date: Date) async throws {
+    public func revokeSecureFileRules(secretFileID: String, reason: String, at date: Date)
+        async throws
+    {
         try revokeOperationRulesForSecureFile(secretFileID: secretFileID, reason: reason, at: date)
     }
 }
