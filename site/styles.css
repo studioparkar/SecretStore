@@ -828,27 +828,88 @@ p {
   font-size: 16px;
 }
 
-/* Approval prompt recreation (labels match ApprovalPromptView.swift) */
+/* App recreations. Labels, pills and layout follow ApprovalPromptView.swift,
+   BadgesAndFormatting.swift, ReceiptsView.swift and Theme.swift (dark appearance). */
 
 .mac {
+  --mac-secondary: rgba(242, 241, 238, 0.6);
+  --tone-ok: 50, 215, 75;
+  --tone-warning: 255, 159, 10;
+  --tone-danger: 255, 69, 58;
+  --tone-neutral: 242, 241, 238;
   font-family: -apple-system, BlinkMacSystemFont, var(--sans);
   font-size: 13px;
   line-height: 1.4;
   color: #f2f1ee;
 }
 
+.mac .tech {
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mac .num {
+  font-variant-numeric: tabular-nums;
+}
+
+.mac .secondary {
+  color: var(--mac-secondary);
+}
+
+/* StatusPill: icon + text, tone at 14% fill with a tone hairline. Blue never means status. */
+.pill {
+  --tone: var(--tone-neutral);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 0.5px solid rgba(var(--tone), 0.28);
+  border-radius: 999px;
+  background: rgba(var(--tone), 0.14);
+  color: rgb(var(--tone));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill.ok {
+  --tone: var(--tone-ok);
+}
+
+.pill.warning {
+  --tone: var(--tone-warning);
+}
+
+.pill.danger {
+  --tone: var(--tone-danger);
+}
+
+.pill.neutral {
+  border-color: rgba(var(--tone), 0.16);
+  background: rgba(var(--tone), 0.08);
+  color: var(--mac-secondary);
+}
+
+.pill .pi {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+}
+
 .prompt {
-  padding: 24px;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--raised);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
 }
 
 .prompt-head {
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 24px 24px 16px;
 }
 
 .prompt-icon {
@@ -858,8 +919,8 @@ p {
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: rgba(26, 140, 255, 0.14);
-  color: var(--accent);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mac-secondary);
 }
 
 .prompt-title {
@@ -868,23 +929,15 @@ p {
   font-weight: 600;
 }
 
-.countdown {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: rgba(26, 140, 255, 0.14);
-  color: #5aaaff;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.prompt-body {
+  display: grid;
+  gap: 16px;
+  padding: 16px 24px;
+  border-block: 1px solid var(--line);
 }
 
 .prompt-explain {
-  margin-top: 16px;
-  color: rgba(242, 241, 238, 0.64);
+  color: var(--mac-secondary);
   font-size: 12.5px;
   line-height: 1.5;
 }
@@ -894,7 +947,6 @@ p {
 }
 
 .field-group {
-  margin-top: 16px;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -920,7 +972,7 @@ p {
 }
 
 .field-row dt {
-  color: rgba(242, 241, 238, 0.6);
+  color: var(--mac-secondary);
   font-size: 11px;
   font-weight: 600;
 }
@@ -935,7 +987,7 @@ p {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px 16px;
-  margin-top: 16px;
+  padding: 16px 24px 24px;
 }
 
 .prompt-actions > div {
@@ -962,13 +1014,10 @@ p {
 }
 
 .mac-btn.danger {
-  color: var(--danger);
+  color: rgb(var(--tone-danger));
 }
 
-/* Receipt recreation (labels match ReceiptsView.swift) */
-
 .receipt {
-  margin-top: 24px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--pane);
@@ -976,6 +1025,8 @@ p {
 }
 
 .receipt-row {
+  display: grid;
+  gap: 8px;
   padding: 16px;
   border-bottom: 1px solid var(--line);
 }
@@ -991,44 +1042,30 @@ p {
   min-width: 0;
   font-size: 14px;
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.receipt-date,
-.receipt-meta {
-  color: rgba(242, 241, 238, 0.6);
+.receipt-date {
+  flex: 0 0 auto;
+  color: var(--mac-secondary);
   font-size: 11px;
 }
 
-.receipt-meta {
-  margin-top: 8px;
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
-.receipt-meta span + span::before {
-  content: "\2022";
-  margin: 0 8px;
+.receipt-target {
+  color: var(--mac-secondary);
 }
 
 .receipt-who {
-  margin-top: 4px;
-  color: rgba(242, 241, 238, 0.6);
+  color: var(--mac-secondary);
   font-size: 11px;
-}
-
-.badge-ok {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(58, 210, 90, 0.15);
-  color: var(--ok);
-  font-size: 11px;
-  font-weight: 700;
 }
 
 .receipt-detail.field-group {
-  margin: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1037,15 +1074,20 @@ p {
 @media (max-width: 600px) {
   .field-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-
-  .prompt {
-    padding: 16px;
+    gap: 4px;
   }
 
   .prompt-head {
     flex-wrap: wrap;
+    padding: 16px 16px 16px;
+  }
+
+  .prompt-body {
+    padding: 16px;
+  }
+
+  .prompt-actions {
+    padding: 16px;
   }
 }
 

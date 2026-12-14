@@ -84,7 +84,8 @@
 <span class="t-line t-in">{"protocol_version":1,"profile":"github-main",</span>
 <span class="t-line t-in"> "purpose":"Check authenticated user",</span>
 <span class="t-line t-in"> "method":"GET","path":"/user",</span>
-<span class="t-line t-in"> "headers":{"Accept":"application/json"}}</span>
+<span class="t-line t-in"> "headers":{"Accept":"application/json"},</span>
+<span class="t-line t-in"> "request_context":{"harness_name":"claude-code"}}</span>
 <span class="t-line t-in">JSON</span>
 <span class="t-line t-out t-cmt"># You approve once in SecretStore. The agent gets:</span>
 <span class="t-line t-out">{</span>
@@ -188,33 +189,32 @@
         </div>
 
         <figure class="figure how-figure">
-          <div class="prompt mac" role="img" aria-label="Illustration of the SecretStore approval prompt. Agent node asks to run GET https://api.github.com/user with profile GitHub main, purpose Check authenticated user. Buttons: Allow once, Allow 15 min, Always allow exact request, Deny, Deny and pause 15 min.">
+          <div class="prompt mac" role="img" aria-label="Illustration of the SecretStore approval prompt. Agent claude, signed, asks to run GET https://api.github.com/user with profile GitHub main, purpose Check authenticated user. Buttons: Allow once, Allow 15 min, Always allow exact request, Deny, Deny and pause 15 min.">
             <div class="prompt-head">
               <span class="prompt-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.5 3.5 4.8v6.1c0 5.3 3.6 9.9 8.5 11.6 4.9-1.7 8.5-6.3 8.5-11.6V4.8L12 1.5Z"/><path fill="#2a2a29" d="M10.9 6.5h2.2l-.3 7.4h-1.6l-.3-7.4Zm1.1 9.2a1.35 1.35 0 1 1 0 2.7 1.35 1.35 0 0 1 0-2.7Z"/></svg>
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 1.5 3.5 4.8v6.1c0 5.3 3.6 9.9 8.5 11.6 4.9-1.7 8.5-6.3 8.5-11.6V4.8L12 1.5Zm-1.1 5h2.2l-.3 7.4h-1.6l-.3-7.4Zm1.1 9.2a1.35 1.35 0 1 0 0 2.7 1.35 1.35 0 0 0 0-2.7Z"/></svg>
               </span>
               <span class="prompt-title">Approval required</span>
-              <span class="countdown">
-                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6 3.2V6l1.9 1.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
-                Expires in 1:47
-              </span>
+              <span class="pill neutral"><svg class="pi" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Expires in 1:47</span>
             </div>
-            <p class="prompt-explain">
-              <span>The app will attach the secret and send this request.</span>
-              <span>The agent will receive the API response after redaction.</span>
-              <span>The agent will not see the secret or authentication headers.</span>
-              <span>Always allow exact request applies only to this method, host, path, token version, and request body hash.</span>
-            </p>
-            <dl class="field-group">
-              <div class="field-row"><dt>Agent</dt><dd>node</dd></div>
-              <div class="field-row"><dt>Executable</dt><dd>/opt/homebrew/bin/node</dd></div>
-              <div class="field-row"><dt>Signing status</dt><dd>signed</dd></div>
-              <div class="field-row"><dt>Purpose</dt><dd>Check authenticated user</dd></div>
-              <div class="field-row"><dt>Profile</dt><dd>GitHub main</dd></div>
-              <div class="field-row"><dt>Request</dt><dd>GET https://api.github.com/user</dd></div>
-              <div class="field-row"><dt>Body bytes</dt><dd>0</dd></div>
-              <div class="field-row"><dt>Body SHA-256</dt><dd>none</dd></div>
-            </dl>
+            <div class="prompt-body">
+              <p class="prompt-explain">
+                <span>The app will attach the secret and send this request.</span>
+                <span>The agent will receive the API response after redaction.</span>
+                <span>The agent will not see the secret or authentication headers.</span>
+                <span>Always allow exact request applies only to this method, host, path, token version, and request body hash.</span>
+              </p>
+              <dl class="field-group">
+                <div class="field-row"><dt>Agent</dt><dd>claude</dd></div>
+                <div class="field-row"><dt>Executable</dt><dd class="tech">/Users/you/.local/share/claude/versions/2.4.17/claude</dd></div>
+                <div class="field-row"><dt>Signing status</dt><dd><span class="pill ok"><svg class="pi" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8.00 0.80 L9.60 2.01 L11.60 1.76 L12.38 3.62 L14.24 4.40 L13.99 6.40 L15.20 8.00 L13.99 9.60 L14.24 11.60 L12.38 12.38 L11.60 14.24 L9.60 13.99 L8.00 15.20 L6.40 13.99 L4.40 14.24 L3.62 12.38 L1.76 11.60 L2.01 9.60 L0.80 8.00 L2.01 6.40 L1.76 4.40 L3.62 3.62 L4.40 1.76 L6.40 2.01Z M11.03 6.53a.75.75 0 0 0-1.06-1.06L7.25 8.19 6.03 6.97a.75.75 0 0 0-1.06 1.06l1.75 1.75a.75.75 0 0 0 1.06 0l3.25-3.25Z"/></svg>Signed</span></dd></div>
+                <div class="field-row"><dt>Purpose</dt><dd>Check authenticated user</dd></div>
+                <div class="field-row"><dt>Profile</dt><dd>GitHub main</dd></div>
+                <div class="field-row"><dt>Request</dt><dd class="tech">GET https://api.github.com/user</dd></div>
+                <div class="field-row"><dt>Body bytes</dt><dd class="num">0</dd></div>
+                <div class="field-row"><dt>Body SHA-256</dt><dd class="secondary">None</dd></div>
+              </dl>
+            </div>
             <div class="prompt-actions">
               <div>
                 <span class="mac-btn primary">Allow once</span>
@@ -228,21 +228,24 @@
             </div>
           </div>
 
-          <div class="receipt mac" role="img" aria-label="Illustration of a SecretStore receipt: Allowed, GitHub main, GET api.github.com HTTP 200, requested by node. Secret exposed: No.">
+          <div class="receipt mac" role="img" aria-label="Illustration of a SecretStore receipt for GitHub main: Allowed, HTTP 200, GET api.github.com, requested by claude via claude-code. Secret exposed: Not exposed. Receipt ID rcp_7f3a91c2d4e85b06.">
             <div class="receipt-row">
               <div class="receipt-top">
-                <span class="badge-ok">Allowed</span>
                 <span class="receipt-name">GitHub main</span>
                 <span class="receipt-date">Dec 14, 2026 at 10:42 AM</span>
               </div>
-              <div class="receipt-meta"><span>GET</span><span>api.github.com</span><span>HTTP 200</span></div>
-              <div class="receipt-who">node</div>
+              <div class="pill-row">
+                <span class="pill ok"><svg class="pi" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm3.03 5.53a.75.75 0 0 0-1.06-1.06L7.25 8.19 6.03 6.97a.75.75 0 0 0-1.06 1.06l1.75 1.75a.75.75 0 0 0 1.06 0l3.25-3.25Z"/></svg>Allowed</span>
+                <span class="pill ok"><svg class="pi" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6.25"/><ellipse cx="8" cy="8" rx="2.6" ry="6.25"/><path d="M1.75 8h12.5"/></g></svg>HTTP 200</span>
+              </div>
+              <div class="receipt-target tech">GET api.github.com</div>
+              <div class="receipt-who">claude · claude-code</div>
             </div>
             <dl class="receipt-detail field-group">
-              <div class="field-row"><dt>Decision</dt><dd><span class="badge-ok">Allowed</span></dd></div>
-              <div class="field-row"><dt>Status or error</dt><dd>HTTP 200</dd></div>
-              <div class="field-row"><dt>Secret exposed</dt><dd>No</dd></div>
-              <div class="field-row"><dt>Exact path</dt><dd>/user</dd></div>
+              <div class="field-row"><dt>Decision</dt><dd><span class="pill ok"><svg class="pi" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm3.03 5.53a.75.75 0 0 0-1.06-1.06L7.25 8.19 6.03 6.97a.75.75 0 0 0-1.06 1.06l1.75 1.75a.75.75 0 0 0 1.06 0l3.25-3.25Z"/></svg>Allowed</span></dd></div>
+              <div class="field-row"><dt>HTTP status</dt><dd><span class="pill ok"><svg class="pi" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6.25"/><ellipse cx="8" cy="8" rx="2.6" ry="6.25"/><path d="M1.75 8h12.5"/></g></svg>HTTP 200</span></dd></div>
+              <div class="field-row"><dt>Secret exposed</dt><dd><span class="pill ok"><svg class="pi" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 1 2.5 3v4.2c0 3.4 2.3 6.3 5.5 7.3 3.2-1 5.5-3.9 5.5-7.3V3L8 1Zm3.03 5.03a.75.75 0 0 0-1.06-1.06L7.25 7.69 6.03 6.47a.75.75 0 0 0-1.06 1.06l1.75 1.75a.75.75 0 0 0 1.06 0l3.25-3.25Z"/></svg>Not exposed</span></dd></div>
+              <div class="field-row"><dt>Receipt ID</dt><dd class="tech">rcp_7f3a91c2d4e85b06</dd></div>
             </dl>
           </div>
           <figcaption>Illustrations recreated in HTML from the app’s approval prompt and receipt views. Labels and buttons match the app; the agent, profile and timestamps are examples.</figcaption>
