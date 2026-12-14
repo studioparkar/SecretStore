@@ -98,6 +98,14 @@ The Xcode build embeds the CLI at `SecretStore.app/Contents/MacOS/agent-secrets`
 
 The project is configured for Studio Parkar's development team. Signing it yourself requires your own team, and the app group and Keychain access group in the entitlements are bound to Studio Parkar's Team ID, so a build signed by another team cannot use those identifiers unchanged.
 
+### App icon
+
+The app icon is the layered Icon Composer file `Sources/AppIcon-agent.icon` (SVG layers on a blue fill). Xcode compiles it into `Assets.car`, so macOS renders the Liquid Glass, dark and tinted variants. The flat PNGs in `Sources/AppIcon.xcassets/AppIcon.appiconset/` and the site icons are fallbacks rendered from it; they also feed the `.icns` built by the "Generate app icon" phase and by `Scripts/package_app.sh`. After editing the `.icon` in Icon Composer, regenerate them:
+
+```bash
+Scripts/render_app_icon.sh
+```
+
 ## Why a self-built copy starts with a fresh vault
 
 SecretStore keeps secrets in a Keychain access group bound to Studio Parkar's Team ID, and the sandboxed app keeps its metadata in its own container. A self-built copy does not carry that team-bound Keychain access group, so it cannot read the vault of an installed App Store copy. It shows **Set Up Vault** and starts empty. This is intended: one signed app cannot open another app's secrets.

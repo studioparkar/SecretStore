@@ -83,6 +83,7 @@
 		BE15B473F835C01E486846CC /* BrokeredAttemptFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7538A9A86CD560691E91D7B2 /* BrokeredAttemptFlow.swift */; };
 		BFB5582DDD4BC7FB2460D7C9 /* ApprovalPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1F49CE0AF43FFF3D757F16 /* ApprovalPromptView.swift */; };
 		C8CE8F2D7F296BF710E89946 /* HTTPBrokerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAC342DCB4B9F3961723A435 /* HTTPBrokerClient.swift */; };
+		CC05AFB1AF981553A8DFCD4D /* AppIcon.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 963FD6848F00F9C84CCD1AB5 /* AppIcon.xcassets */; };
 		CCDAA473B6103210CBEAC3EE /* Utilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2AD5FAAD3B758E16CF7048D /* Utilities.swift */; };
 		D1FB14DCA74AD602213941F7 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A070F1576568AB116B428424 /* AppLock.swift */; };
 		D4EAEEEA344A9E353A0AFB9E /* SettingsHintView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07A2AEA66A6E10C69BDB9AF2 /* SettingsHintView.swift */; };
@@ -99,6 +100,7 @@
 		F3FE3CC42017292CB762E350 /* SecureFileOperationCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E416084EE48FD49A31886A0 /* SecureFileOperationCatalog.swift */; };
 		FABAD8CE5753E0F1A5B22618 /* SecureFileRuntimeChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56ED5D06501E087106FA880 /* SecureFileRuntimeChecks.swift */; };
 		FEF374EEA9D2B57D566FDFED /* ExactRulesChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AFC8D0D89E970C31EFDF977 /* ExactRulesChecks.swift */; };
+		FF01074F5AB9C2AD486E1562 /* AppIcon-agent.icon in Resources */ = {isa = PBXBuildFile; fileRef = 1820ED940BAACBAA6997F68B /* AppIcon-agent.icon */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -141,6 +143,7 @@
 		0EC2A6A54A7080D0EFC7BA9B /* SecretDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretDetailView.swift; sourceTree = "<group>"; };
 		1583D2ECFE49B143BDD17BD8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		17D368E77D76F187C86B13FF /* EraseAllDataSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EraseAllDataSheet.swift; sourceTree = "<group>"; };
+		1820ED940BAACBAA6997F68B /* AppIcon-agent.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = "AppIcon-agent.icon"; sourceTree = "<group>"; };
 		1A1623C094C29469A522FCAD /* ApprovalPromptQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalPromptQueue.swift; sourceTree = "<group>"; };
 		1B4B4C7EB931025D5C1CA507 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		24883E5025CBC51C3F397FF8 /* AgentSecretsCoreChecks */ = {isa = PBXFileReference; includeInIndex = 0; path = AgentSecretsCoreChecks; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -183,6 +186,7 @@
 		909B63349937AD64867D7A0E /* SecureFileDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureFileDetailView.swift; sourceTree = "<group>"; };
 		9368DE5F33EDCEB8A966C9B4 /* BrokerBehaviorChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrokerBehaviorChecks.swift; sourceTree = "<group>"; };
 		94B0919F555965A391F57823 /* IPCServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCServer.swift; sourceTree = "<group>"; };
+		963FD6848F00F9C84CCD1AB5 /* AppIcon.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = AppIcon.xcassets; sourceTree = "<group>"; };
 		9734F4CFFC84FE062406154D /* RotationReminderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RotationReminderViews.swift; sourceTree = "<group>"; };
 		9C2C51AE8717F9BB9AA6A9E5 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		9E990A0B60133E834AB0D008 /* CopyValueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyValueView.swift; sourceTree = "<group>"; };
@@ -325,6 +329,8 @@
 		B931493B2E306937F0D3C010 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				1820ED940BAACBAA6997F68B /* AppIcon-agent.icon */,
+				963FD6848F00F9C84CCD1AB5 /* AppIcon.xcassets */,
 				9A879C43DE4EE66BACC7A9FA /* AgentSecretsApp */,
 				F6F613F690232F4A4DE8BED7 /* AgentSecretsCLI */,
 				D79910DC70C64617FBDB3FCF /* AgentSecretsCore */,
@@ -532,10 +538,10 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				5D3234C687290081EB35E628 /* AgentSecretsApp */,
 				089038DBD1D27BA92ABF5D48 /* AgentSecretsCore */,
-				5FF7AF07E0D75A03482D0CCD /* AgentSecretsCoreChecks */,
+				5D3234C687290081EB35E628 /* AgentSecretsApp */,
 				7C2632BBD0440C9FF6511771 /* agent-secrets */,
+				5FF7AF07E0D75A03482D0CCD /* AgentSecretsCoreChecks */,
 			);
 		};
 /* End PBXProject section */
@@ -545,6 +551,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FF01074F5AB9C2AD486E1562 /* AppIcon-agent.icon in Resources */,
+				CC05AFB1AF981553A8DFCD4D /* AppIcon.xcassets in Resources */,
 				49511AFB4E6DC4DDEEB077E8 /* PrivacyInfo.xcprivacy in Resources */,
 				9D758FB1489B1BF19F358916 /* skills in Resources */,
 			);
@@ -569,7 +577,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -euo pipefail\nicon_source=\"${SRCROOT}/Sources/AppIcon-agent.icon/Assets/secretstore-icon.png\"\nresources_dir=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\niconset_dir=\"${DERIVED_FILE_DIR}/AppIcon.iconset\"\nrm -rf \"$iconset_dir\"\nmkdir -p \"$iconset_dir\" \"$resources_dir\"\nsips -z 16 16 \"$icon_source\" --out \"$iconset_dir/icon_16x16.png\" >/dev/null\nsips -z 32 32 \"$icon_source\" --out \"$iconset_dir/icon_16x16@2x.png\" >/dev/null\nsips -z 32 32 \"$icon_source\" --out \"$iconset_dir/icon_32x32.png\" >/dev/null\nsips -z 64 64 \"$icon_source\" --out \"$iconset_dir/icon_32x32@2x.png\" >/dev/null\nsips -z 128 128 \"$icon_source\" --out \"$iconset_dir/icon_128x128.png\" >/dev/null\nsips -z 256 256 \"$icon_source\" --out \"$iconset_dir/icon_128x128@2x.png\" >/dev/null\nsips -z 256 256 \"$icon_source\" --out \"$iconset_dir/icon_256x256.png\" >/dev/null\nsips -z 512 512 \"$icon_source\" --out \"$iconset_dir/icon_256x256@2x.png\" >/dev/null\nsips -z 512 512 \"$icon_source\" --out \"$iconset_dir/icon_512x512.png\" >/dev/null\nsips -z 1024 1024 \"$icon_source\" --out \"$iconset_dir/icon_512x512@2x.png\" >/dev/null\niconutil -c icns \"$iconset_dir\" -o \"$resources_dir/AppIcon.icns\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleIconFile AppIcon\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\" >/dev/null 2>&1 || \\\n  /usr/libexec/PlistBuddy -c \"Add :CFBundleIconFile string AppIcon\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n";
+			shellScript = "set -euo pipefail\nicon_source=\"${SRCROOT}/Sources/AppIcon.xcassets/AppIcon.appiconset/icon_512x512@2x.png\"\nresources_dir=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\niconset_dir=\"${DERIVED_FILE_DIR}/AppIcon.iconset\"\nrm -rf \"$iconset_dir\"\nmkdir -p \"$iconset_dir\" \"$resources_dir\"\nsips -z 16 16 \"$icon_source\" --out \"$iconset_dir/icon_16x16.png\" >/dev/null\nsips -z 32 32 \"$icon_source\" --out \"$iconset_dir/icon_16x16@2x.png\" >/dev/null\nsips -z 32 32 \"$icon_source\" --out \"$iconset_dir/icon_32x32.png\" >/dev/null\nsips -z 64 64 \"$icon_source\" --out \"$iconset_dir/icon_32x32@2x.png\" >/dev/null\nsips -z 128 128 \"$icon_source\" --out \"$iconset_dir/icon_128x128.png\" >/dev/null\nsips -z 256 256 \"$icon_source\" --out \"$iconset_dir/icon_128x128@2x.png\" >/dev/null\nsips -z 256 256 \"$icon_source\" --out \"$iconset_dir/icon_256x256.png\" >/dev/null\nsips -z 512 512 \"$icon_source\" --out \"$iconset_dir/icon_256x256@2x.png\" >/dev/null\nsips -z 512 512 \"$icon_source\" --out \"$iconset_dir/icon_512x512.png\" >/dev/null\nsips -z 1024 1024 \"$icon_source\" --out \"$iconset_dir/icon_512x512@2x.png\" >/dev/null\niconutil -c icns \"$iconset_dir\" -o \"$resources_dir/AppIcon.icns\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleIconFile AppIcon\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\" >/dev/null 2>&1 || \\\n  /usr/libexec/PlistBuddy -c \"Add :CFBundleIconFile string AppIcon\" \"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n";
 		};
 		A37BA5E61879282CA24DA39F /* Embed agent-secrets CLI */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -801,7 +809,7 @@
 		3785EC31CF100D6AA2672AE9 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon-agent";
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Resources/Entitlements/AgentSecretsApp.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -932,7 +940,7 @@
 		A569D110F4293BA64275EA98 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon-agent";
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Resources/Entitlements/AgentSecretsApp.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";

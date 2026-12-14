@@ -1,21 +1,13 @@
 {
   "fill" : {
-    "automatic-gradient" : "display-p3:0.31934,0.70703,0.63867,1.00000"
+    "automatic-gradient" : "display-p3:0.09804,0.45882,0.96471,1.00000"
   },
   "groups" : [
     {
       "layers" : [
         {
-          "blend-mode" : "lighten",
-          "image-name" : "secretstore-icon.png",
-          "name" : "secretstore-icon",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              13.6015625,
-              0
-            ]
-          }
+          "image-name" : "body.svg",
+          "name" : "body"
         }
       ],
       "shadow" : {
@@ -24,14 +16,27 @@
       },
       "translucency" : {
         "enabled" : true,
-        "value" : 0.5
+        "value" : 0.25
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "shackle.svg",
+          "name" : "shackle"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.25
       }
     }
   ],
   "supported-platforms" : {
-    "circles" : [
-      "watchOS"
-    ],
     "squares" : "shared"
   }
 }

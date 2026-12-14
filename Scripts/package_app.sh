@@ -19,29 +19,8 @@ APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 MANAGED_BIN="$APP_RESOURCES/bin"
-APP_ICON_DIR="Sources/AppIcon-agent.icon"
-APP_ICON_METADATA="$APP_ICON_DIR/icon.json"
-APP_ICON_ASSETS="$APP_ICON_DIR/Assets"
-APP_ICON_SOURCE="$(python3 - "$APP_ICON_METADATA" "$APP_ICON_ASSETS" <<'PY'
-import json
-import pathlib
-import sys
-
-metadata = pathlib.Path(sys.argv[1])
-assets = pathlib.Path(sys.argv[2])
-with metadata.open("r", encoding="utf-8") as handle:
-    icon = json.load(handle)
-
-for group in icon.get("groups", []):
-    for layer in group.get("layers", []):
-        image_name = layer.get("image-name")
-        if image_name:
-            print(assets / image_name)
-            raise SystemExit(0)
-
-raise SystemExit("No image-name found in app icon metadata")
-PY
-)"
+# Flat icon rendered from Sources/AppIcon-agent.icon by Scripts/render_app_icon.sh.
+APP_ICON_SOURCE="Sources/AppIcon.xcassets/AppIcon.appiconset/icon_512x512@2x.png"
 APP_ICON_ICNS="$APP_RESOURCES/AppIcon.icns"
 
 generate_app_icon() {
